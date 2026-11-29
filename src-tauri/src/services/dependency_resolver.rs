@@ -159,6 +159,38 @@ pub fn resolve_plan(
             planner.choices.entry(pin.full_name).or_insert(pin.version);
         }
     }
+    // A seeded pin is only a minimum. If a mod below the targets needs a newer
+    // version of that library, the seed must move up, or an install that works
+    // without seeding would fail. Unseeded libraries are left alone, so a real
+    // conflict between two transitive pins is still rejected.
+    let mut stack = targets.to_vec();
+    let mut seen = HashSet::new();
+    while let Some((id, version)) = stack.pop() {
+        if !seen.insert((id.clone(), version.clone())) {
+            continue;
+        }
+        let dependencies = packages
+            .iter()
+            .filter(|p| p.full_name == id)
+            .flat_map(|p| p.versions.iter().filter(|v| v.version_number == version))
+            .flat_map(|v| v.dependencies.iter())
+            .filter_map(|dependency| ParsedDependency::parse(dependency));
+        for dependency in dependencies {
+            if let Some(choice) = planner.choices.get_mut(&dependency.full_name) {
+                let newer = match (
+                    semver::Version::parse(&dependency.version),
+                    semver::Version::parse(choice),
+                ) {
+                    (Ok(required), Ok(seeded)) => required > seeded,
+                    _ => false,
+                };
+                if newer {
+                    *choice = dependency.version.clone();
+                }
+            }
+            stack.push((dependency.full_name, dependency.version));
+        }
+    }
     for (id, _) in targets {
         planner.visit(id, None)?;
     }
@@ -311,6 +343,21 @@ mod tests {
             d,
         ];
         let plan = resolve_dependencies("Team-Pack", "1.0.0", &packages, &[]).unwrap();
+        let d = plan.iter().find(|p| p.full_name == "Team-D").unwrap();
+        assert_eq!(d.version, "1.2.0");
+    }
+    #[test]
+    fn direct_pin_is_raised_by_a_higher_transitive_pin() {
+        let mut d = package("D", vec![]);
+        let mut v = d.versions[0].clone();
+        v.version_number = "1.2.0".into();
+        d.versions.push(v);
+        let packages = vec![
+            package("T", vec!["Team-B-1.0.0", "Team-D-1.0.0"]),
+            package("B", vec!["Team-D-1.2.0"]),
+            d,
+        ];
+        let plan = resolve_dependencies("Team-T", "1.0.0", &packages, &[]).unwrap();
         let d = plan.iter().find(|p| p.full_name == "Team-D").unwrap();
         assert_eq!(d.version, "1.2.0");
     }
