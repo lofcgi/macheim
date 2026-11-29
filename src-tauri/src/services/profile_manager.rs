@@ -149,7 +149,9 @@ pub fn initialize_game_profile(root: &Path) -> AppResult<String> {
             "Recovered-{}",
             chrono::Utc::now().format("%Y%m%d-%H%M%S-%f")
         );
-        create_profile(&name, "Preserved live installation from an older release with no saved active profile. Existing profiles were not overwritten.")?;
+        let mut recovered = create_profile(&name, "Preserved live installation from an older release with no saved active profile. Existing profiles were not overwritten.")?;
+        recovered.mods = known_live_mods(&profiles, &root.join("BepInEx"))?;
+        save_profile(&recovered)?;
         name
     } else {
         "Default".into()
@@ -188,6 +190,39 @@ pub fn import_existing_mods(name: &str, root: &Path) -> AppResult<Vec<String>> {
     profile.touch();
     save_profile(&profile)?;
     Ok(added)
+}
+/// Mod folders keep no manifest, so a recovery profile can only learn a live
+/// mod's version, icon and source from the profiles that installed it. When
+/// they disagree, the live version is unknown and the mod stays unverified.
+fn known_live_mods(profiles: &[Profile], bepinex: &Path) -> AppResult<Vec<InstalledMod>> {
+    let mut known: Vec<InstalledMod> = Vec::new();
+    for (dir, enabled) in [("plugins", true), ("plugins_disabled", false)] {
+        let path = bepinex.join(dir);
+        if !path.exists() {
+            continue;
+        }
+        for entry in std::fs::read_dir(path)? {
+            let name = entry?.file_name().to_string_lossy().into_owned();
+            if known.iter().any(|m| m.full_name == name) {
+                continue;
+            }
+            let mut matches = profiles
+                .iter()
+                .flat_map(|p| &p.mods)
+                .filter(|m| m.full_name == name && m.version != "0.0.0");
+            let Some(first) = matches.next() else {
+                continue;
+            };
+            if matches.any(|m| m.version != first.version || m.source != first.source) {
+                continue;
+            }
+            known.push(InstalledMod {
+                enabled,
+                ..first.clone()
+            });
+        }
+    }
+    Ok(known)
 }
 fn register_manual_mods(profile: &mut Profile, bepinex: &Path) -> AppResult<Vec<String>> {
     let mut tracked: HashSet<_> = profile.mods.iter().map(|m| m.full_name.clone()).collect();
@@ -406,6 +441,46 @@ mod tests {
             std::fs::read(restored.path().join("config/custom.cfg")).unwrap(),
             b"custom"
         );
+    }
+    #[test]
+    fn recovery_keeps_metadata_other_profiles_agree_on() {
+        let live = tempfile::tempdir().unwrap();
+        for dir in ["plugins/Team-Known", "plugins/Team-Disputed", "plugins/Manual", "plugins_disabled/Team-Off"] {
+            std::fs::create_dir_all(live.path().join(dir)).unwrap();
+        }
+        let tracked = |name: &str, version: &str| InstalledMod {
+            source: Some(crate::models::profile::CatalogSource::Hexium),
+            full_name: name.into(),
+            author: "Team".into(),
+            name: name.trim_start_matches("Team-").into(),
+            version: version.into(),
+            description: "From the catalog".into(),
+            enabled: true,
+            dependencies: vec!["Team-Lib-1.0.0".into()],
+            installed_at: "2026-10-01T00:00:00Z".into(),
+            icon: "https://example.invalid/icon.png".into(),
+        };
+        let mut default = Profile::new("Default".into(), "".into());
+        default.mods = vec![tracked("Team-Known", "1.2.0"), tracked("Team-Disputed", "1.0.0"), tracked("Team-Off", "3.1.0")];
+        let mut other = Profile::new("Other".into(), "".into());
+        other.mods = vec![tracked("Team-Known", "1.2.0"), tracked("Team-Disputed", "2.0.0")];
+
+        let mut recovered = Profile::new("Recovered".into(), "".into());
+        recovered.mods = known_live_mods(&[default, other], live.path()).unwrap();
+        register_manual_mods(&mut recovered, live.path()).unwrap();
+        let find = |name: &str| recovered.mods.iter().find(|m| m.full_name == name).unwrap();
+
+        let known = find("Team-Known");
+        assert_eq!((known.version.as_str(), known.icon.as_str()), ("1.2.0", "https://example.invalid/icon.png"));
+        assert_eq!(known.source, Some(crate::models::profile::CatalogSource::Hexium));
+        assert_eq!(known.dependencies, vec!["Team-Lib-1.0.0".to_string()]);
+        let off = find("Team-Off");
+        assert_eq!((off.version.as_str(), off.enabled), ("3.1.0", false));
+        for unverified in ["Team-Disputed", "Manual"] {
+            let m = find(unverified);
+            assert_eq!((m.version.as_str(), m.source), ("0.0.0", None));
+        }
+        assert_eq!(recovered.mods.len(), 4);
     }
     #[test]
     fn missing_disabled_folder_does_not_resurrect_mods() {
