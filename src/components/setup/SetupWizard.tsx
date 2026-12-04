@@ -47,7 +47,7 @@ export default function SetupWizard() {
       } catch (err) {
         if (cancelled) return;
         setDetectError(
-          `Could not detect Valheim. Make sure it is installed via Steam. (${err})`
+          `Could not detect Valheim. Make sure it is installed via Steam or the Mac App Store. (${err})`
         );
       } finally {
         if (!cancelled) setDetecting(false);
@@ -353,7 +353,7 @@ export default function SetupWizard() {
 
         {/* Footer */}
         <p className="text-center text-xs text-[var(--color-text-muted)] mt-6">
-          Built for macOS &middot; Macheim v1.4.1
+          Built for macOS &middot; Macheim v1.4.2
         </p>
       </div>
     </div>

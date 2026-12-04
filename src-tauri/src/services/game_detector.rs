@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use regex::Regex;
 use tracing::{debug, info, warn};
@@ -7,6 +7,12 @@ use crate::error::{AppError, AppResult};
 
 const VALHEIM_APP_ID: &str = "892970";
 const VALHEIM_BUNDLE_ID: &str = "com.coffeestain.valheim-steam";
+/// The Mac App Store build is sandboxed: it can only read files in its own bundle and
+/// container, so BepInEx and mods have to live in the container instead of next to the app.
+const APP_STORE_BUNDLE_ID: &str = "com.coffeestain.valheim";
+const APP_STORE_ACCESS_DENIED: &str = "macOS blocked Macheim from Valheim's App Store data folder. \
+     Allow it when macOS asks about accessing data from other apps, or give Macheim Full Disk Access \
+     in System Settings > Privacy & Security, then try again.";
 
 /// Detect the Valheim installation on macOS by scanning Steam library folders.
 pub fn detect_valheim() -> AppResult<PathBuf> {
@@ -71,10 +77,84 @@ pub fn detect_valheim() -> AppResult<PathBuf> {
         }
     }
 
+    // 4. Mac App Store build, only when no Steam copy was found
+    if let Some(home) = dirs::home_dir() {
+        for app in [
+            PathBuf::from("/Applications/Valheim.app"),
+            home.join("Applications/Valheim.app"),
+        ] {
+            if let Ok(path) = normalize_game_path(&app) {
+                info!("Found App Store Valheim at: {}", path.display());
+                return Ok(path);
+            }
+        }
+    }
+
     Err(AppError::GameNotFound(
-        "Could not find Valheim installation. Please ensure Valheim is installed via Steam."
+        "Could not find Valheim installation. Please ensure Valheim is installed via Steam or the Mac App Store."
             .to_string(),
     ))
+}
+
+fn bundle_id(app: &Path) -> Option<String> {
+    match plist::Value::from_file(app.join("Contents/Info.plist")) {
+        Ok(plist::Value::Dictionary(dict)) => dict
+            .get("CFBundleIdentifier")
+            .and_then(plist::Value::as_string)
+            .map(str::to_owned),
+        _ => None,
+    }
+}
+
+pub fn is_app_store_build(game_path: &Path) -> bool {
+    bundle_id(game_path).as_deref() == Some(APP_STORE_BUNDLE_ID)
+}
+
+fn app_store_mod_root(home: &Path) -> PathBuf {
+    app_store_container(home).join("Macheim")
+}
+
+fn app_store_container(home: &Path) -> PathBuf {
+    home.join("Library/Containers")
+        .join(APP_STORE_BUNDLE_ID)
+        .join("Data")
+}
+
+/// Create the folder BepInEx is installed into. For the App Store build that folder is
+/// inside Valheim's container, which macOS creates the first time the game runs.
+pub fn prepare_valheim_root(game_path: &PathBuf) -> AppResult<PathBuf> {
+    let root = get_valheim_root(game_path);
+    if !is_app_store_build(game_path) {
+        return Ok(root);
+    }
+    let home = dirs::home_dir()
+        .ok_or_else(|| AppError::GameNotFound("Could not find your home folder.".into()))?;
+    prepare_app_store_root(&home).map_err(|e| explain_app_store_access(game_path, e))
+}
+
+fn prepare_app_store_root(home: &Path) -> AppResult<PathBuf> {
+    if !app_store_container(home).is_dir() {
+        return Err(AppError::GameNotFound(
+            "Valheim's App Store data folder doesn't exist yet. Start Valheim once from Launchpad, quit it, then try again.".into(),
+        ));
+    }
+    let root = app_store_mod_root(home);
+    std::fs::create_dir_all(&root)?;
+    Ok(root)
+}
+
+/// macOS asks before one app touches another sandboxed app's container. A refusal
+/// surfaces as a bare "Operation not permitted", so say what to allow instead.
+pub fn explain_app_store_access(game_path: &Path, err: AppError) -> AppError {
+    match err {
+        AppError::Io(e)
+            if e.kind() == std::io::ErrorKind::PermissionDenied
+                && is_app_store_build(game_path) =>
+        {
+            AppError::BepInEx(APP_STORE_ACCESS_DENIED.into())
+        }
+        other => other,
+    }
 }
 
 /// Accept only a real Valheim app, its containing folder, or a Steam library.
@@ -98,7 +178,7 @@ pub fn normalize_game_path(path: &std::path::Path) -> AppResult<PathBuf> {
             let executable = dict
                 .get("CFBundleExecutable")
                 .and_then(plist::Value::as_string);
-            if id == Some(VALHEIM_BUNDLE_ID)
+            if (id == Some(VALHEIM_BUNDLE_ID) || id == Some(APP_STORE_BUNDLE_ID))
                 && executable.is_some_and(|exe| {
                     !exe.contains('/')
                         && !exe.contains('\\')
@@ -109,7 +189,7 @@ pub fn normalize_game_path(path: &std::path::Path) -> AppResult<PathBuf> {
             }
         }
     }
-    Err(AppError::GameNotFound("Select valheim.app, its containing Valheim folder, or its Steam library. The selected location is not a valid Steam Valheim installation.".into()))
+    Err(AppError::GameNotFound("Select valheim.app, its containing Valheim folder, or its Steam library. The selected location is not a valid Steam or Mac App Store Valheim installation.".into()))
 }
 
 pub fn save_game_path(path: &std::path::Path) -> AppResult<()> {
@@ -120,8 +200,13 @@ pub fn save_game_path(path: &std::path::Path) -> AppResult<()> {
 }
 
 /// Get the root directory containing the valheim.app (or the game dir itself).
-/// This is where BepInEx files go.
+/// This is where BepInEx files go. For the App Store build it is inside Valheim's container.
 pub fn get_valheim_root(game_path: &PathBuf) -> PathBuf {
+    if is_app_store_build(game_path) {
+        if let Some(home) = dirs::home_dir() {
+            return app_store_mod_root(&home);
+        }
+    }
     if game_path.extension().map(|e| e == "app").unwrap_or(false) {
         // game_path is valheim.app, parent is the Valheim root
         game_path.parent().unwrap_or(game_path).to_path_buf()
@@ -189,6 +274,7 @@ fn validate_valheim_app(app_path: &PathBuf) -> bool {
 pub struct GameStatus {
     pub installed: bool,
     pub game_path: Option<String>,
+    pub bepinex_path: Option<String>,
     pub bepinex_installed: bool,
     pub active_profile: String,
 }
@@ -202,12 +288,14 @@ pub fn get_game_status_info(
         Some(path) => GameStatus {
             installed: true,
             game_path: Some(path.display().to_string()),
+            bepinex_path: Some(get_valheim_root(path).join("BepInEx").display().to_string()),
             bepinex_installed,
             active_profile: active_profile.to_string(),
         },
         None => GameStatus {
             installed: false,
             game_path: None,
+            bepinex_path: None,
             bepinex_installed: false,
             active_profile: "Default".to_string(),
         },
@@ -266,5 +354,57 @@ mod tests {
             get_valheim_root(&canonical),
             std::fs::canonicalize(root).unwrap()
         );
+        assert!(!is_app_store_build(&canonical));
+    }
+
+    fn fake_app(dir: &Path, bundle_id: &str) -> PathBuf {
+        let app = dir.join("Valheim.app");
+        std::fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
+        std::fs::write(app.join("Contents/MacOS/Valheim"), b"fixture").unwrap();
+        let mut dict = plist::Dictionary::new();
+        dict.insert("CFBundleIdentifier".into(), bundle_id.into());
+        dict.insert("CFBundleExecutable".into(), "Valheim".into());
+        plist::Value::Dictionary(dict)
+            .to_file_xml(app.join("Contents/Info.plist"))
+            .unwrap();
+        app
+    }
+
+    #[test]
+    fn app_store_build_is_accepted_and_keeps_mods_in_its_container() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = normalize_game_path(&fake_app(dir.path(), APP_STORE_BUNDLE_ID)).unwrap();
+        assert!(is_app_store_build(&app));
+        let home = dirs::home_dir().unwrap();
+        assert_eq!(
+            get_valheim_root(&app),
+            home.join("Library/Containers/com.coffeestain.valheim/Data/Macheim")
+        );
+        assert!(normalize_game_path(&fake_app(&dir.path().join("other"), "com.example.game")).is_err());
+    }
+
+    #[test]
+    fn app_store_root_needs_the_container_macos_creates_on_first_launch() {
+        let home = tempfile::tempdir().unwrap();
+        let err = prepare_app_store_root(home.path()).unwrap_err();
+        assert!(err.to_string().contains("Start Valheim once"));
+        assert!(!home.path().join("Library/Containers").exists());
+
+        std::fs::create_dir_all(app_store_container(home.path())).unwrap();
+        let root = prepare_app_store_root(home.path()).unwrap();
+        assert!(root.is_dir());
+        assert!(root.ends_with("com.coffeestain.valheim/Data/Macheim"));
+    }
+
+    #[test]
+    fn permission_denied_in_the_container_explains_what_to_allow() {
+        let dir = tempfile::tempdir().unwrap();
+        let denied = || AppError::Io(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+        let app_store = fake_app(dir.path(), APP_STORE_BUNDLE_ID);
+        assert!(explain_app_store_access(&app_store, denied())
+            .to_string()
+            .contains("Full Disk Access"));
+        let steam = fake_app(&dir.path().join("steam"), VALHEIM_BUNDLE_ID);
+        assert!(matches!(explain_app_store_access(&steam, denied()), AppError::Io(_)));
     }
 }

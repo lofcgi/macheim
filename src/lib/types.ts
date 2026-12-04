@@ -66,6 +66,7 @@ export interface Profile {
 export interface GameStatus {
   installed: boolean;
   game_path: string | null;
+  bepinex_path?: string | null;
   bepinex_installed: boolean;
   active_profile: string;
 }
