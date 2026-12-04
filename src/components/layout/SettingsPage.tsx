@@ -124,8 +124,8 @@ export default function SettingsPage() {
             Active mod files are in the game's BepInEx folder. Saved profiles are in ~/Library/Application Support/com.macheim/profiles.
           </p>
           <p className="font-mono text-xs text-[var(--color-text-muted)] bg-[var(--color-bg-input)] px-3 py-2 rounded-md">
-            {gameStatus?.game_path
-              ? `${gameStatus.game_path.replace(/\/[^/]+\.app\/?$/, "")}/BepInEx/`
+            {gameStatus?.bepinex_path
+              ? `${gameStatus.bepinex_path}/`
               : "~/Library/Application Support/Steam/steamapps/common/Valheim/BepInEx/"}
           </p>
         </div>

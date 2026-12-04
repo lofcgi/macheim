@@ -36,7 +36,12 @@ pub async fn launch_modded(state: tauri::State<'_, Mutex<AppState>>) -> AppResul
 
 /// Launch Valheim vanilla (via Steam, no mods).
 #[tauri::command]
-pub async fn launch_vanilla(_state: tauri::State<'_, Mutex<AppState>>) -> AppResult<()> {
+pub async fn launch_vanilla(state: tauri::State<'_, Mutex<AppState>>) -> AppResult<()> {
     info!("Command: launch_vanilla");
-    launcher::launch_vanilla()
+    let game_path = state
+        .lock()
+        .map_err(|e| AppError::GameNotFound(format!("Failed to lock state: {}", e)))?
+        .game_path
+        .clone();
+    launcher::launch_vanilla(game_path.as_deref())
 }

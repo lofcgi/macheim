@@ -47,7 +47,7 @@ export default function SetupWizard() {
       } catch (err) {
         if (cancelled) return;
         setDetectError(
-          `Could not detect Valheim. Make sure it is installed via Steam. (${err})`
+          `Could not detect Valheim. Make sure it is installed via Steam or the Mac App Store. (${err})`
         );
       } finally {
         if (!cancelled) setDetecting(false);

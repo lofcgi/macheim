@@ -27,9 +27,11 @@ pub async fn install_bepinex(state: tauri::State<'_, Mutex<AppState>>) -> AppRes
     // The shared loader is independent of browsing filters and duplicate catalogs.
     let packages = vec![thunderstore_client::fetch_bepinex_package().await?];
 
-    let game_root = game_detector::get_valheim_root(&game_path);
+    let game_root = game_detector::prepare_valheim_root(&game_path)?;
 
-    bepinex_installer::install_bepinex(&game_root, &packages).await?;
+    bepinex_installer::install_bepinex(&game_root, &packages)
+        .await
+        .map_err(|e| game_detector::explain_app_store_access(&game_path, e))?;
 
     let status = bepinex_installer::check_bepinex_status(&game_root);
 
