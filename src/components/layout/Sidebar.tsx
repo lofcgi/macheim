@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import {
+  Cpu,
   Package,
   Download,
   Layers,
@@ -11,7 +13,7 @@ import {
 } from "lucide-react";
 import { useAppStore } from "../../store/appStore";
 import type { Page } from "../../lib/types";
-import { launchModded, launchVanilla } from "../../lib/tauri";
+import { launchModded, launchVanilla, nativeLaunchAvailable } from "../../lib/tauri";
 import ProfileSelector from "../profiles/ProfileSelector";
 
 interface NavItem {
@@ -34,11 +36,19 @@ export default function Sidebar() {
   const currentPage = useAppStore((s) => s.currentPage);
   const setCurrentPage = useAppStore((s) => s.setCurrentPage);
   const addToast = useAppStore((s) => s.addToast);
+  const [nativeAvailable, setNativeAvailable] = useState(false);
 
-  const handleLaunchModded = async () => {
+  useEffect(() => {
+    nativeLaunchAvailable().then(setNativeAvailable).catch(() => setNativeAvailable(false));
+  }, []);
+
+  const handleLaunchModded = async (native = false) => {
     try {
-      await launchModded();
-      addToast({ type: "success", message: "Launching Valheim (modded)..." });
+      await launchModded(native);
+      addToast({
+        type: "success",
+        message: native ? "Launching Valheim (modded, no Rosetta)..." : "Launching Valheim (modded)...",
+      });
     } catch (err) {
       addToast({
         type: "error",
@@ -120,7 +130,7 @@ export default function Sidebar() {
       {/* Launch Buttons */}
       <div className="px-3 py-4 border-t border-[var(--color-border-subtle)] space-y-2">
         <button
-          onClick={handleLaunchModded}
+          onClick={() => void handleLaunchModded()}
           className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold
             bg-gradient-to-r from-[var(--color-accent-amber)] to-orange-600
             text-white shadow-md shadow-orange-900/30
@@ -130,6 +140,19 @@ export default function Sidebar() {
           <Play size={16} />
           Play Modded
         </button>
+        {nativeAvailable && (
+          <button
+            onClick={() => void handleLaunchModded(true)}
+            title="Experimental: runs the Apple Silicon build of Valheim without Rosetta. Needs BepInExPack 5.4.2360 or newer."
+            className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium
+              border border-[var(--color-accent-amber)]/60 text-[var(--color-accent-amber)]
+              hover:bg-[var(--color-bg-card)]
+              active:scale-[0.98] transition-all duration-150 cursor-pointer"
+          >
+            <Cpu size={15} />
+            Play Modded (no Rosetta)
+          </button>
+        )}
         <button
           onClick={handleLaunchVanilla}
           className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium

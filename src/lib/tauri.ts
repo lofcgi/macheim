@@ -3,6 +3,7 @@ import { useAppStore } from "../store/appStore";
 import { useModStore } from "../store/modStore";
 import { useProfileStore } from "../store/profileStore";
 import type {
+  BepInExStatus,
   CatalogSource,
   GameStatus,
   ThunderstorePackage,
@@ -36,8 +37,8 @@ export async function installBepinex(): Promise<void> {
   return invoke("install_bepinex");
 }
 
-export async function getBepinexStatus(): Promise<boolean> {
-  return invoke<boolean>("get_bepinex_status");
+export async function getBepinexStatus(): Promise<BepInExStatus> {
+  return invoke<BepInExStatus>("get_bepinex_status");
 }
 
 // ── Thunderstore Packages ───────────────────────────────────────
@@ -161,8 +162,12 @@ export async function restoreBackup(filename: string): Promise<void> {
 
 // ── Launch ──────────────────────────────────────────────────────
 
-export async function launchModded(): Promise<void> {
-  return invoke("launch_modded");
+export async function launchModded(native = false): Promise<void> {
+  return invoke("launch_modded", { native });
+}
+
+export async function nativeLaunchAvailable(): Promise<boolean> {
+  return invoke<boolean>("native_launch_available");
 }
 
 export async function launchVanilla(): Promise<void> {

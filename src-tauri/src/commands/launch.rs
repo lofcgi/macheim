@@ -6,10 +6,15 @@ use crate::error::{AppError, AppResult};
 use crate::services::{game_detector, launcher};
 use crate::AppState;
 
-/// Launch Valheim with BepInEx (modded).
+/// Launch Valheim with BepInEx (modded). `native` runs the Apple Silicon build without
+/// Rosetta; otherwise the Intel build runs through Rosetta.
 #[tauri::command]
-pub async fn launch_modded(state: tauri::State<'_, Mutex<AppState>>) -> AppResult<()> {
-    info!("Command: launch_modded");
+pub async fn launch_modded(
+    native: Option<bool>,
+    state: tauri::State<'_, Mutex<AppState>>,
+) -> AppResult<()> {
+    let native = native.unwrap_or(false);
+    info!("Command: launch_modded(native: {native})");
     let _operation = crate::lock_operation(&state)?;
     launcher::ensure_game_stopped()?;
 
@@ -31,7 +36,13 @@ pub async fn launch_modded(state: tauri::State<'_, Mutex<AppState>>) -> AppResul
         .clone();
     let profile = crate::services::profile_manager::load_profile(&name)?;
     crate::services::compatibility::reconcile(&profile, &game_root)?;
-    launcher::launch_modded(&game_path, &game_root)
+    launcher::launch_modded(&game_path, &game_root, native)
+}
+
+/// Whether to offer the native (no Rosetta) launch: only Apple Silicon has one.
+#[tauri::command]
+pub async fn native_launch_available() -> AppResult<bool> {
+    Ok(launcher::is_apple_silicon())
 }
 
 /// Launch Valheim vanilla (via Steam, no mods).

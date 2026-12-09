@@ -63,6 +63,14 @@ export interface Profile {
   updated_at: string;
 }
 
+export interface BepInExStatus {
+  installed: boolean;
+  version: string | null;
+  doorstop_found: boolean;
+  config_patched: boolean;
+  native_ready: boolean;
+}
+
 export interface GameStatus {
   installed: boolean;
   game_path: string | null;

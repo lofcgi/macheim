@@ -78,19 +78,13 @@ pub fn get_bundle_executable(app_path: &Path) -> AppResult<String> {
 /// Replicates the exact method used by the working "Valheim Modded.app":
 /// Opens Terminal.app and runs run_bepinex.sh there, creating a completely
 /// independent process outside the Tauri app's process tree.
-pub fn launch_modded(app_path: &Path, game_root: &Path) -> AppResult<()> {
-    info!("Launching Valheim with BepInEx...");
+pub fn launch_modded(app_path: &Path, game_root: &Path, native: bool) -> AppResult<()> {
+    info!("Launching Valheim with BepInEx (native: {native})...");
     let app_store = super::game_detector::is_app_store_build(app_path);
-    check_rosetta(is_apple_silicon(), rosetta_runs)?;
 
-    // Find doorstop library (may be in root or doorstop_libs/)
-    let doorstop = find_doorstop_lib(game_root)
-        .or_else(|| find_doorstop_lib(&game_root.join("doorstop_libs")))
-        .ok_or_else(|| {
-            AppError::GameNotFound(
-                "doorstop library not found. Please reinstall BepInEx.".to_string(),
-            )
-        })?;
+    let doorstop = find_doorstop(game_root).ok_or_else(|| {
+        AppError::GameNotFound("doorstop library not found. Please reinstall BepInEx.".to_string())
+    })?;
 
     // Remove quarantine from doorstop library
     let _ = Command::new("xattr")
@@ -111,19 +105,37 @@ pub fn launch_modded(app_path: &Path, game_root: &Path) -> AppResult<()> {
             preloader.exists()
         )));
     }
+    if native {
+        check_native(
+            is_apple_silicon(),
+            has_arm64_slice(&doorstop)?,
+            has_arm64_slice(&executable)?,
+        )?;
+    } else {
+        check_rosetta(is_apple_silicon(), rosetta_runs)?;
+    }
 
     // Write launcher script for Terminal.app (completely independent process)
     let script_content = if app_store {
         // The App Store build signs in through Game Center, not Steam. Terminal must not
         // read or cd into Valheim's container, or macOS asks Terminal for access too.
         let work_dir = app_path.parent().unwrap_or(app_path);
-        build_launch_script(work_dir, game_root, &preloader, &doorstop, &executable, &[], false)
+        build_launch_script(work_dir, game_root, &preloader, &doorstop, &executable, &[], false, native)
     } else {
         let overlay_libs = steam_overlay_libs();
         if overlay_libs.is_empty() {
             info!("Steam overlay libraries not found; Shift+Tab overlay will be unavailable");
         }
-        build_launch_script(game_root, game_root, &preloader, &doorstop, &executable, &overlay_libs, true)
+        build_launch_script(
+            game_root,
+            game_root,
+            &preloader,
+            &doorstop,
+            &executable,
+            &overlay_libs,
+            true,
+            native,
+        )
     };
     let launcher_script = if app_store {
         super::thunderstore_client::get_app_data_dir().join("app-store-launch.sh")
@@ -166,6 +178,55 @@ fn check_rosetta(
     ))
 }
 
+/// Native play runs Valheim's arm64 slice. BepInExPack 5.4.2360 was the first to ship a
+/// Doorstop with an arm64 slice; an older one can't be injected into an arm64 process.
+fn check_native(apple_silicon: bool, doorstop_arm64: bool, game_arm64: bool) -> AppResult<()> {
+    if !apple_silicon {
+        return Err(AppError::Mod(
+            "Native launch is for Apple Silicon Macs. Use Play Modded instead.".into(),
+        ));
+    }
+    if !doorstop_arm64 {
+        return Err(AppError::Mod(
+            "Your BepInEx is too old to run without Rosetta. Click Update BepInEx in Settings \
+             (BepInExPack 5.4.2360 or newer), then try again."
+                .into(),
+        ));
+    }
+    if !game_arm64 {
+        return Err(AppError::Mod(
+            "This Valheim build has no Apple Silicon version. Use Play Modded instead.".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// True when a Mach-O file, thin or universal, contains an arm64 slice. Reads the header
+/// itself because `lipo` needs the Xcode command line tools.
+pub fn has_arm64_slice(path: &Path) -> std::io::Result<bool> {
+    use std::io::Read;
+    const CPU_TYPE_ARM64: u32 = 0x0100_000c;
+    let mut file = std::fs::File::open(path)?;
+    let mut header = [0u8; 8];
+    file.read_exact(&mut header)?;
+    let word = |bytes: &[u8]| u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+    match word(&header[0..4]) {
+        magic @ (0xcafe_babe | 0xcafe_babf) => {
+            let entry_size = if magic == 0xcafe_babe { 20 } else { 32 };
+            let count = word(&header[4..8]).min(32) as usize;
+            let mut table = vec![0u8; count * entry_size];
+            file.read_exact(&mut table)?;
+            Ok(table
+                .chunks(entry_size)
+                .any(|entry| word(entry) == CPU_TYPE_ARM64))
+        }
+        // A thin 64-bit Mach-O stores its magic and CPU type little-endian.
+        0xcffa_edfe => Ok(u32::from_le_bytes([header[4], header[5], header[6], header[7]])
+            == CPU_TYPE_ARM64),
+        _ => Ok(false),
+    }
+}
+
 fn rosetta_runs() -> AppResult<bool> {
     let status = Command::new("/usr/bin/arch")
         .args(["-x86_64", "/usr/bin/true"])
@@ -200,7 +261,9 @@ fn build_launch_script(
     executable: &Path,
     overlay_libs: &[PathBuf],
     steam: bool,
+    native: bool,
 ) -> String {
+    let arch = if native { "-arm64" } else { "-x86_64" };
     let insert_libraries = std::iter::once(doorstop)
         .chain(overlay_libs.iter().map(PathBuf::as_path))
         .map(shell_quote)
@@ -221,7 +284,7 @@ fn build_launch_script(
         r#"#!/bin/bash
 set -e
 cd {work_dir}
-{open_steam}arch -x86_64 env \
+{open_steam}arch {arch} env \
 {steam_env}  DOORSTOP_ENABLED=1 \
   DOORSTOP_TARGET_ASSEMBLY={preloader} \
   DYLD_LIBRARY_PATH={game_root} \
@@ -241,7 +304,7 @@ mod tests {
     #[test]
     fn console_flag_and_apostrophe_paths_survive_script_generation() {
         let p = Path::new("/Volumes/Alice's Games/Valheim");
-        let script = build_launch_script(p, p, p, p, p, &[], true);
+        let script = build_launch_script(p, p, p, p, p, &[], true, false);
         assert!(script.contains("'\\''"));
         assert!(script.contains(" -console\n"));
         assert!(script.contains("arch -x86_64 env"));
@@ -251,7 +314,7 @@ mod tests {
     #[test]
     fn launch_script_passes_steam_app_id() {
         let p = Path::new("/Games/Valheim");
-        let script = build_launch_script(p, p, p, p, p, &[], true);
+        let script = build_launch_script(p, p, p, p, p, &[], true, false);
         assert!(script.contains("  SteamAppId=892970 \\\n"));
         assert!(script.contains("  SteamGameId=892970 \\\n"));
     }
@@ -263,7 +326,7 @@ mod tests {
             PathBuf::from("/Steam/steamloader.dylib"),
             PathBuf::from("/Steam/gameoverlayrenderer.dylib"),
         ];
-        let script = build_launch_script(p, p, p, Path::new("/Games/doorstop.dylib"), p, &overlay, true);
+        let script = build_launch_script(p, p, p, Path::new("/Games/doorstop.dylib"), p, &overlay, true, false);
         assert!(script.contains(
             "  DYLD_INSERT_LIBRARIES='/Games/doorstop.dylib':'/Steam/steamloader.dylib':'/Steam/gameoverlayrenderer.dylib' \\\n"
         ));
@@ -273,7 +336,7 @@ mod tests {
     #[test]
     fn launch_script_without_steam_overlay_injects_only_doorstop() {
         let p = Path::new("/Games/Valheim");
-        let script = build_launch_script(p, p, p, Path::new("/Games/doorstop.dylib"), p, &[], true);
+        let script = build_launch_script(p, p, p, Path::new("/Games/doorstop.dylib"), p, &[], true, false);
         assert!(script.contains("  DYLD_INSERT_LIBRARIES='/Games/doorstop.dylib' \\\n"));
     }
 
@@ -288,6 +351,7 @@ mod tests {
             Path::new("/Applications/Valheim.app/Contents/MacOS/Valheim"),
             &[],
             false,
+            false,
         );
         assert!(!script.contains("Steam"));
         assert!(script.contains("\ncd '/Applications'\narch -x86_64 env \\\n  DOORSTOP_ENABLED=1 \\\n"));
@@ -300,7 +364,7 @@ mod tests {
     #[test]
     fn steam_script_is_unchanged_by_the_app_store_option() {
         let p = Path::new("/Games/Valheim");
-        let script = build_launch_script(p, p, p, p, p, &[], true);
+        let script = build_launch_script(p, p, p, p, p, &[], true, false);
         assert!(script.contains(
             "cd '/Games/Valheim'\nopen /Applications/Steam.app\narch -x86_64 env \\\n  SteamAppId=892970 \\\n  SteamGameId=892970 \\\n  SteamOverlayGameId=892970 \\\n  SteamEnv=1 \\\n  SteamClientLaunch=1 \\\n  DOORSTOP_ENABLED=1 \\\n"
         ));
@@ -317,6 +381,53 @@ mod tests {
     #[test]
     fn rosetta_check_is_skipped_on_intel() {
         assert!(check_rosetta(false, || panic!("Intel Macs run x86_64 natively")).is_ok());
+    }
+
+    #[test]
+    fn native_script_runs_the_arm64_slice_with_the_same_injection() {
+        let p = Path::new("/Games/Valheim");
+        let overlay = [PathBuf::from("/Steam/gameoverlayrenderer.dylib")];
+        let native = build_launch_script(p, p, p, Path::new("/Games/doorstop.dylib"), p, &overlay, true, true);
+        let rosetta = build_launch_script(p, p, p, Path::new("/Games/doorstop.dylib"), p, &overlay, true, false);
+        assert!(native.contains("\narch -arm64 env \\\n"));
+        assert!(!native.contains("x86_64"));
+        assert_eq!(native.replace("arch -arm64", "arch -x86_64"), rosetta);
+    }
+
+    #[test]
+    fn native_launch_explains_each_missing_requirement() {
+        assert!(check_native(true, true, true).is_ok());
+        assert!(check_native(false, true, true).unwrap_err().to_string().contains("Apple Silicon Macs"));
+        assert!(check_native(true, false, true).unwrap_err().to_string().contains("Update BepInEx"));
+        assert!(check_native(true, true, false).unwrap_err().to_string().contains("no Apple Silicon version"));
+    }
+
+    fn fat_header(cpu_types: &[u32]) -> Vec<u8> {
+        let mut bytes = 0xcafe_babe_u32.to_be_bytes().to_vec();
+        bytes.extend((cpu_types.len() as u32).to_be_bytes());
+        for cpu in cpu_types {
+            bytes.extend(cpu.to_be_bytes());
+            bytes.extend([0u8; 16]);
+        }
+        bytes
+    }
+
+    #[test]
+    fn finds_arm64_slices_in_thin_and_universal_mach_o_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |name: &str, bytes: Vec<u8>| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, bytes).unwrap();
+            has_arm64_slice(&path).unwrap()
+        };
+        const X86_64: u32 = 0x0100_0007;
+        const ARM64: u32 = 0x0100_000c;
+        assert!(file("universal", fat_header(&[X86_64, ARM64])));
+        assert!(!file("old-doorstop", fat_header(&[X86_64])));
+        let thin = |cpu: u32| [0xcffa_edfe_u32.to_be_bytes(), cpu.to_le_bytes()].concat();
+        assert!(file("thin-arm64", thin(ARM64)));
+        assert!(!file("thin-x86_64", thin(X86_64)));
+        assert!(!file("script", b"#!/bin/sh\necho hi\n".to_vec()));
     }
 }
 
@@ -339,6 +450,12 @@ pub fn launch_vanilla(app_path: Option<&Path>) -> AppResult<()> {
 
     info!("Valheim vanilla launch initiated");
     Ok(())
+}
+
+/// Doorstop sits in doorstop_libs/ in current packs and in the game root in old ones.
+/// Prefer doorstop_libs/: updating BepInEx replaces that copy, not a stale root one.
+pub fn find_doorstop(game_root: &Path) -> Option<PathBuf> {
+    find_doorstop_lib(&game_root.join("doorstop_libs")).or_else(|| find_doorstop_lib(game_root))
 }
 
 /// Find the doorstop library in a directory.

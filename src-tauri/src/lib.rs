@@ -142,6 +142,7 @@ pub fn run() {
             // Launch
             commands::launch::launch_modded,
             commands::launch::launch_vanilla,
+            commands::launch::native_launch_available,
             commands::compatibility::get_compatibility,
             commands::compatibility::apply_compatibility,
         ])
