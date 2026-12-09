@@ -13,6 +13,7 @@ import type { BackupInfo } from "../../lib/types";
 import GameLocationPicker from "../setup/GameLocationPicker";
 import DownloadSettings from "../settings/DownloadSettings";
 import AppUpdateSettings from "../settings/AppUpdateSettings";
+import BepInExSettings from "../settings/BepInExSettings";
 import { useModStore } from "../../store/modStore";
 
 export default function SettingsPage() {
@@ -57,6 +58,7 @@ export default function SettingsPage() {
   return (
     <div className="max-w-2xl space-y-6">
       <AppUpdateSettings />
+      <BepInExSettings />
       <DownloadSettings />
       {/* Game Info */}
       <section className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-card)] p-5">

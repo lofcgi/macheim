@@ -72,18 +72,18 @@ jobs:
 
             Valheim Mod Manager for macOS.
 
-            ### What's new in 1.4.2
-            - **Experimental: Valheim from the Mac App Store.** Macheim now finds the App Store build in /Applications when no Steam copy is installed. Because that build runs in Apple's app sandbox, BepInEx and mods go into Valheim's own data folder (`~/Library/Containers/com.coffeestain.valheim/Data/Macheim`) instead of next to the game, and Play Modded starts it without Steam.
-            - **This has not been tested on a real App Store copy.** The sandbox may still stop BepInEx from loading. Start Valheim once from Launchpad before installing BepInEx, and allow Macheim when macOS asks about accessing data from other apps. If it doesn't work, please open an issue with the Terminal output.
-            - Steam installs work exactly as in 1.4.1.
+            ### What's new in 1.4.3
+            - **Play Modded (no Rosetta)** (#41, #29, thanks drummercraig and pigslam). Apple Silicon Macs get a second button that runs Valheim's Apple Silicon build with BepInEx, without Rosetta. **Play Modded** still uses Rosetta, so use it if a mod only works there.
+            - It needs BepInExPack 5.4.2360 or newer. If you installed BepInEx before 2026-10-28, click **Settings → BepInEx → Update BepInEx** first. Updating keeps your mods, their configs and your BepInEx.cfg.
+            - Valheim from the Mac App Store (new in 1.4.2) has now been confirmed working by one user with a small mod.
             - 1.4.0 and later can install this update from inside Macheim. 1.3.3 and older have no updater, so download it once by hand.
 
             ### Compatibility limits
             The bundled visual patch targets Valheim 0.221.12 / Unity 6000.0.61f1 / Metal and requires ShaderHelperForMac 3.3.0.
             It does not fix every mod, monster, building or UI icon. Unknown versions are skipped.
-            Macheim's Apple Silicon app still launches the modded game through Rosetta.
+            Play Modded launches the modded game through Rosetta; Play Modded (no Rosetta) is new and was tested on one Mac.
             Both catalogs must load successfully. Mixed-source support is not automatic cross-repository migration, PC profile-code import, or a guarantee that arbitrary mods work together.
-            See RELEASE-1.4.2.md for QA evidence and known limitations. User-specific download errors still require the exact error and package details; backpack shaders and newer game/Unity versions are not newly supported by this release.
+            See RELEASE-1.4.3.md for QA evidence and known limitations. User-specific download errors still require the exact error and package details; backpack shaders and newer game/Unity versions are not newly supported by this release.
 
             ### Installation
             1. Download the `.dmg` file for your Mac

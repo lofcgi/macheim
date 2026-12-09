@@ -16,6 +16,8 @@ pub struct BepInExStatus {
     pub version: Option<String>,
     pub doorstop_found: bool,
     pub config_patched: bool,
+    /// Doorstop has an arm64 slice, so the game can run without Rosetta.
+    pub native_ready: bool,
 }
 
 /// Check BepInEx installation status at the given game root.
@@ -48,11 +50,15 @@ pub fn check_bepinex_status(game_root: &Path) -> BepInExStatus {
         false
     };
 
+    let native_ready = super::launcher::find_doorstop(game_root)
+        .is_some_and(|lib| super::launcher::has_arm64_slice(&lib).unwrap_or(false));
+
     BepInExStatus {
         installed,
         version,
         doorstop_found,
         config_patched,
+        native_ready,
     }
 }
 
@@ -98,6 +104,7 @@ pub async fn install_bepinex(
     };
 
     // 5. Copy contents to game root
+    keep_user_config(&source_dir, game_root)?;
     copy_dir_contents(&source_dir, game_root)?;
 
     // 6. Make run_bepinex.sh executable
@@ -144,6 +151,16 @@ pub async fn install_bepinex(
                 .to_string(),
         ))
     }
+}
+
+/// The pack ships a default BepInEx.cfg. When BepInEx is being updated, drop it from the
+/// extracted pack so the copy keeps the user's settings.
+fn keep_user_config(pack: &Path, game_root: &Path) -> AppResult<()> {
+    let pack_cfg = pack.join("BepInEx/config/BepInEx.cfg");
+    if game_root.join("BepInEx/config/BepInEx.cfg").exists() && pack_cfg.exists() {
+        std::fs::remove_file(&pack_cfg)?;
+    }
+    Ok(())
 }
 
 /// Uninstall BepInEx from the game root.
@@ -311,6 +328,48 @@ fn read_bepinex_version(core_dir: &Path) -> Option<String> {
     }
 
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write(path: &Path, text: &str) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn updating_keeps_the_users_bepinex_cfg_and_replaces_the_loader() {
+        let pack = tempfile::tempdir().unwrap();
+        let game = tempfile::tempdir().unwrap();
+        write(&pack.path().join("BepInEx/config/BepInEx.cfg"), "pack default");
+        write(&pack.path().join("BepInEx/core/BepInEx.dll"), "new core");
+        write(&game.path().join("BepInEx/config/BepInEx.cfg"), "user settings");
+        write(&game.path().join("BepInEx/config/some.mod.cfg"), "mod settings");
+        write(&game.path().join("BepInEx/core/BepInEx.dll"), "old core");
+
+        keep_user_config(pack.path(), game.path()).unwrap();
+        copy_dir_contents(pack.path(), game.path()).unwrap();
+
+        let read = |p: &str| std::fs::read_to_string(game.path().join(p)).unwrap();
+        assert_eq!(read("BepInEx/config/BepInEx.cfg"), "user settings");
+        assert_eq!(read("BepInEx/config/some.mod.cfg"), "mod settings");
+        assert_eq!(read("BepInEx/core/BepInEx.dll"), "new core");
+    }
+
+    #[test]
+    fn first_install_still_gets_the_pack_config() {
+        let pack = tempfile::tempdir().unwrap();
+        let game = tempfile::tempdir().unwrap();
+        write(&pack.path().join("BepInEx/config/BepInEx.cfg"), "pack default");
+        keep_user_config(pack.path(), game.path()).unwrap();
+        copy_dir_contents(pack.path(), game.path()).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(game.path().join("BepInEx/config/BepInEx.cfg")).unwrap(),
+            "pack default"
+        );
+    }
 }
 
 /// Check if BepInEx.cfg has been patched (Type = GameObject).
