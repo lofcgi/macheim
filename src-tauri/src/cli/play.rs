@@ -2,7 +2,7 @@
 use serde_json::json;
 
 use super::catalog::LOADER;
-use super::context::{files_missing, Context};
+use super::context::{Context};
 use super::output::{count, Failure, Reply};
 use crate::services::{bepinex_installer, compatibility, game_detector, launcher, profile_manager, thunderstore_client};
 
@@ -33,7 +33,7 @@ pub fn status(context: &Context) -> Result<Reply, Failure> {
     };
     let mods: Vec<_> = target.profile.mods.iter().filter(|m| m.full_name != LOADER).collect();
     let on = mods.iter().filter(|m| m.enabled).count();
-    let missing = mods.iter().filter(|m| files_missing(m, &target.bepinex())).count();
+    let missing = mods.iter().filter(|m| !crate::services::mod_installer::has_files(m, &target.bepinex())).count();
     data["active_profile"] = json!(context.active());
     data["mods"] = json!({"profile": target.profile.name, "total": mods.len(), "enabled": on, "files_missing": missing});
     text += &format!("Profile: {}{}, {}, {on} on\n", target.profile.name, if target.live { " (active)" } else { "" }, count(mods.len(), "mod"));

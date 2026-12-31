@@ -72,6 +72,9 @@ enum Command {
         /// Also switch to the other catalog for mods whose authors now publish only there
         #[arg(long)]
         moved: bool,
+        /// Go on without needed mods that no catalog offers any more
+        #[arg(long)]
+        without_missing: bool,
     },
     /// Turn mods on
     Enable { #[arg(required = true)] mods: Vec<String> },
@@ -175,6 +178,15 @@ struct InstallArgs {
     /// Which catalog to use when both have a mod (default: Thunderstore)
     #[arg(long, value_enum)]
     source: Option<Source>,
+    /// Go on without needed mods that no catalog offers any more
+    #[arg(long)]
+    without_missing: bool,
+}
+
+impl Command {
+    fn without_missing(&self) -> bool {
+        matches!(self, Self::Install(InstallArgs { without_missing: true, .. }) | Self::Update { without_missing: true, .. })
+    }
 }
 
 #[derive(Args)]
@@ -335,7 +347,7 @@ async fn dispatch(command: Command, context: &Context) -> Result<Reply, Failure>
         Command::Search(args) => catalog::search(context, args).await,
         Command::Info(args) => catalog::info(context, args).await,
         Command::Install(args) => mods::install(context, &args.mods, args.source.map(Into::into)).await,
-        Command::Update { mods, moved } => mods::update(context, &mods, moved).await,
+        Command::Update { mods, moved, .. } => mods::update(context, &mods, moved).await,
         Command::Enable { mods } => mods::toggle(context, &mods, true, false),
         Command::Disable(args) => mods::toggle(context, &args.mods, false, args.force),
         Command::Remove(args) => mods::remove(context, &args.mods, args.force),

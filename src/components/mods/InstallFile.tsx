@@ -97,6 +97,12 @@ export default function InstallFile() {
               <ul className={listBox}>{chosen.mod.needs.map((m) => <li key={m.full_name} className="px-3 py-2">{m.full_name} {m.version}</li>)}</ul>
             </section>
           )}
+          {chosen.mod.missing.length > 0 && (
+            <section>
+              <h3 className="mb-2 font-medium text-[var(--color-text-primary)]">Needs, but neither site offers</h3>
+              <ul className={listBox}>{chosen.mod.missing.map((name) => <li key={name} className="px-3 py-2">{name}</li>)}</ul>
+            </section>
+          )}
           {error && <p role="alert" className="text-[var(--color-error)] break-words">{error}</p>}
         </SidePanel>
       )}

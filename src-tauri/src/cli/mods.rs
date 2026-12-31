@@ -5,14 +5,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use serde_json::{json, Value};
 
 use super::catalog::{find, find_version, source_name, split_version, LOADER};
-use super::context::{files_missing, find_installed, Context, Target};
+use super::context::{find_installed, Context, Target};
 use super::output::{count, one_line, size, Failure, Reply};
 use super::undo;
 use crate::commands::updates::{apply_plan, available_updates, plan_versions};
 use crate::models::profile::CatalogSource;
 use crate::models::thunderstore::ParsedDependency;
 use crate::models::{InstalledMod, ThunderstorePackage};
-use crate::services::catalog_selection::{abandoned, select_catalog, with_source};
+use crate::error::AppError;
+use crate::services::catalog_selection::{abandoned, mend, select_catalog, with_source};
 use crate::services::dependency_resolver::ResolvedDependency;
 use crate::services::local_mod::{self, LocalMod};
 use crate::services::{mod_installer, profile_manager};
@@ -27,7 +28,7 @@ pub fn list(context: &Context) -> Result<Reply, Failure> {
     let mut missing = Vec::new();
     let mut items = Vec::new();
     for m in &mods {
-        let gone = files_missing(m, &bepinex);
+        let gone = !mod_installer::has_files(m, &bepinex);
         if gone {
             missing.push(m.full_name.as_str());
         }
@@ -164,7 +165,7 @@ async fn change(
     if target.live && !context.game()?.loader.installed {
         return Err(Failure::new("setup_needed", "BepInEx is not installed, so mods would not load.").next(context.command("setup --yes")));
     }
-    wanted.retain(|w| !target.profile.mods.iter().any(|m| m.full_name == w.full_name && m.version == w.version && m.source == Some(w.source) && !files_missing(m, &bepinex)));
+    wanted.retain(|w| !target.profile.mods.iter().any(|m| m.full_name == w.full_name && m.version == w.version && m.source == Some(w.source) && mod_installer::has_files(m, &bepinex)));
     if wanted.is_empty() && files.is_empty() {
         return Ok(Reply::new(json!({"applied": false, "profile": target.profile.name, "changes": []}), "Nothing to change: the profile already has these versions.").warn(warnings));
     }
@@ -181,9 +182,21 @@ async fn change(
     }
     let mut targets: Vec<_> = wanted.iter().map(|w| (w.full_name.clone(), w.version.clone())).collect();
     let packages = select_catalog(&catalogs, &profile.mods, Some(preferred));
-    let raised = raise_outdated(context, &mut targets, &packages, &profile.mods, &files)?;
-    let (packages, plan) = plan_versions(&profile, &catalogs, &targets, Some(preferred)).map_err(|error| explain(context, error, &profile.mods))?;
+    let (offered, _) = mend(&packages, &profile.mods, &targets);
+    let raised = raise_outdated(context, &mut targets, &offered, &profile.mods, &files)?;
+    let planned_change = plan_versions(&profile, &catalogs, &targets, &files, Some(preferred)).map_err(|error| explain(context, error, &profile.mods))?;
+    let (packages, plan, gaps) = (planned_change.packages, planned_change.steps, planned_change.gaps);
     profile = target.profile.clone();
+    warnings.extend(gaps.replaced.iter().map(|r| format!("{0} {1} is no longer offered. This uses {0} {2}, the next newer version.", r.full_name, r.wanted, r.version)));
+    if !gaps.missing.is_empty() {
+        let list = gaps.missing.join(", ");
+        if !context.without_missing {
+            return Err(Failure::from(AppError::MissingDependencies(gaps.missing))
+                .next(format!("{}  (goes on without them; what needs them can fail or stop the game from starting)", again.replace(" --yes", " --without-missing")))
+                .next("Or try another version (`info MOD --versions`) or another mod."));
+        }
+        warnings.push(format!("Left out, because Thunderstore and Hexium don't offer it for Valheim any more: {list}. What needs it can fail."));
+    }
 
     let mut changes: Vec<Value> = files.iter().map(|f| json!({
         "action": "install_file", "mod": f.full_name, "file": f.file, "version_in_file": f.version, "programs": f.dlls,
@@ -308,7 +321,7 @@ fn raise_outdated(
 }
 
 /// Turn the planner's message into something that can be done.
-fn explain(context: &Context, error: crate::error::AppError, mods: &[InstalledMod]) -> Failure {
+fn explain(context: &Context, error: AppError, mods: &[InstalledMod]) -> Failure {
     let message = error.to_string();
     let mut failure = Failure::from(error);
     if let Some(m) = mods.iter().find(|m| !m.enabled && message.contains(&format!("Enable dependency {} first", m.full_name))) {
@@ -508,7 +521,7 @@ pub fn toggle(context: &Context, names: &[String], enable: bool, force: bool) ->
     }
     let action = if enable { "enable" } else { "disable" };
     let changes = chosen.iter().map(|m| json!({"action": action, "mod": m.full_name, "version": m.version})).collect();
-    apply(context, target, changes, &["plugins", "plugins_disabled"], warnings, |target, mods| {
+    apply(context, target, changes, &["plugins", "plugins_disabled", "patchers", "patchers_disabled"], warnings, |target, mods| {
         for c in &chosen {
             mod_installer::toggle_mod(&c.full_name, enable, &target.root)?;
             mods.iter_mut().filter(|m| m.full_name == c.full_name).for_each(|m| m.enabled = enable);
@@ -531,7 +544,7 @@ pub fn remove(context: &Context, names: &[String], force: bool) -> Result<Reply,
         warnings.push(format!("No other mod needs these any more: {}. They stay unless you remove them too.", unused.join(", ")));
     }
     let changes = chosen.iter().map(|m| json!({"action": "remove", "mod": m.full_name, "version": m.version})).collect();
-    apply(context, target, changes, &["plugins", "plugins_disabled"], warnings, |target, mods| {
+    apply(context, target, changes, &["plugins", "plugins_disabled", "patchers", "patchers_disabled"], warnings, |target, mods| {
         for c in &chosen {
             mod_installer::uninstall_mod(&c.full_name, &target.root)?;
             mods.retain(|m| m.full_name != c.full_name);

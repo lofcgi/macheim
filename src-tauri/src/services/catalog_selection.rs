@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::{error::{AppError, AppResult}, models::{InstalledMod, ThunderstorePackage, profile::CatalogSource}};
+use crate::{error::{AppError, AppResult}, models::{thunderstore::ParsedDependency, InstalledMod, ThunderstorePackage, profile::CatalogSource}};
 
 /// An installed identity keeps its origin even when another catalog has a newer copy.
 /// For new dependencies, prefer the explicitly selected root's catalog. The other catalog
@@ -29,6 +29,151 @@ pub fn select_catalog(
             _ => Some(p.clone()),
         }
     }).collect()
+}
+
+/// A pinned dependency that its author withdrew, and the next newer version that is used instead.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Replaced {
+    pub full_name: String,
+    pub wanted: String,
+    pub version: String,
+}
+
+/// Dependencies that the catalogs don't offer as written.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+pub struct Gaps {
+    pub replaced: Vec<Replaced>,
+    /// Neither this version nor a newer one is offered, for example because Thunderstore's
+    /// moderators took the mod off Valheim's list. It is never fetched past the catalogs.
+    pub missing: Vec<String>,
+}
+
+/// Every version that is offered, by mod.
+pub struct Offered<'a> {
+    versions: HashMap<&'a str, Vec<&'a str>>,
+    installed: HashMap<&'a str, &'a str>,
+}
+
+enum Fate {
+    Fine,
+    Newer(String),
+    /// The loader under the name it has for other games, or a mod that was added by hand.
+    There,
+    Gone,
+}
+
+impl<'a> Offered<'a> {
+    pub fn new(packages: &'a [ThunderstorePackage], installed: &'a [InstalledMod]) -> Self {
+        let mut versions: HashMap<_, Vec<_>> = HashMap::new();
+        for p in packages {
+            versions.entry(p.full_name.as_str()).or_default().extend(p.versions.iter().map(|v| v.version_number.as_str()));
+        }
+        Self { versions, installed: installed.iter().map(|m| (m.full_name.as_str(), m.version.as_str())).collect() }
+    }
+
+    fn fate(&self, dependency: &ParsedDependency) -> Fate {
+        let version = |text: &str| semver::Version::parse(text).ok();
+        if dependency.full_name == "denikson-BepInExPack_Valheim" {
+            return Fate::Fine;
+        }
+        let offered = self.versions.get(dependency.full_name.as_str());
+        if offered.is_some_and(|all| all.contains(&dependency.version.as_str())) {
+            return Fate::Fine;
+        }
+        if offered.is_none() && dependency.name.starts_with("BepInExPack") {
+            return Fate::There;
+        }
+        let Some(wanted) = version(&dependency.version) else { return Fate::Fine };
+        match self.installed.get(dependency.full_name.as_str()) {
+            Some(&"0.0.0") if offered.is_none() => return Fate::There,
+            Some(have) if version(have).is_some_and(|have| have >= wanted) => return Fate::Fine,
+            _ => {}
+        }
+        match offered.into_iter().flatten().filter_map(|v| version(v)).filter(|v| *v > wanted).min() {
+            Some(newer) => Fate::Newer(newer.to_string()),
+            None => Fate::Gone,
+        }
+    }
+
+    /// `dependencies` as they can be installed: without the ones that are gone.
+    fn mended(&self, dependencies: &[String]) -> Option<Vec<String>> {
+        let mut changed = false;
+        let mended = dependencies.iter().filter_map(|text| {
+            let Some(parsed) = ParsedDependency::parse(text) else { return Some(text.clone()) };
+            match self.fate(&parsed) {
+                Fate::Fine => Some(text.clone()),
+                Fate::Newer(version) => { changed = true; Some(format!("{}-{version}", parsed.full_name)) }
+                Fate::There | Fate::Gone => { changed = true; None }
+            }
+        }).collect();
+        changed.then_some(mended)
+    }
+
+    pub fn gaps<'d>(&self, dependencies: impl Iterator<Item = &'d String>) -> Gaps {
+        let mut gaps = Gaps::default();
+        for parsed in dependencies.filter_map(|text| ParsedDependency::parse(text)) {
+            match self.fate(&parsed) {
+                Fate::Newer(version) => {
+                    let replaced = Replaced { full_name: parsed.full_name, wanted: parsed.version, version };
+                    if !gaps.replaced.contains(&replaced) {
+                        gaps.replaced.push(replaced);
+                    }
+                }
+                Fate::Gone => {
+                    let text = format!("{} {}", parsed.full_name, parsed.version);
+                    if !gaps.missing.contains(&text) {
+                        gaps.missing.push(text);
+                    }
+                }
+                Fate::Fine | Fate::There => {}
+            }
+        }
+        gaps
+    }
+}
+
+/// Every tenth package pins something that is no longer offered. The planner gets lists where
+/// each dependency can be installed, and `Offered::gaps` tells what that changed. The lists hold
+/// only what `targets`, `files` and the installed mods can lead to.
+pub fn mend(
+    packages: &[ThunderstorePackage],
+    installed: &[InstalledMod],
+    targets: &[(String, String)],
+) -> (Vec<ThunderstorePackage>, Vec<InstalledMod>) {
+    let offered = Offered::new(packages, installed);
+    let mut by_name: HashMap<&str, Vec<&ThunderstorePackage>> = HashMap::new();
+    for p in packages {
+        by_name.entry(&p.full_name).or_default().push(p);
+    }
+    let mods: Vec<_> = installed.iter().map(|m| {
+        let mut m = m.clone();
+        if let Some(dependencies) = offered.mended(&m.dependencies) {
+            m.dependencies = dependencies;
+        }
+        m
+    }).collect();
+    let mut mended = Vec::new();
+    let mut seen = HashSet::new();
+    let mut queue: Vec<String> = targets.iter().map(|(id, _)| id.clone())
+        .chain(mods.iter().map(|m| m.full_name.clone()))
+        .chain(mods.iter().flat_map(|m| &m.dependencies).filter_map(|d| ParsedDependency::parse(d)).map(|d| d.full_name))
+        .collect();
+    while let Some(id) = queue.pop() {
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        for p in by_name.get(id.as_str()).into_iter().flatten() {
+            let mut p = (*p).clone();
+            for version in &mut p.versions {
+                if let Some(dependencies) = offered.mended(&version.dependencies) {
+                    version.dependencies = dependencies;
+                }
+                queue.extend(version.dependencies.iter().filter_map(|d| ParsedDependency::parse(d)).map(|d| d.full_name));
+            }
+            mended.push(p);
+        }
+    }
+    (mended, mods)
 }
 
 pub fn validate_target_source(installed: &[InstalledMod], name: &str, requested: Option<CatalogSource>) -> AppResult<()> {
@@ -164,6 +309,27 @@ mod tests {
         let mut kept = installed(Some(Thunderstore));
         kept.keep_version = true;
         assert_eq!(abandoned(&[kept, installed(None)], &[with(Thunderstore, "1.0.0", true)]), (vec![], vec![]));
+    }
+    #[test]
+    fn withdrawn_dependencies_are_replaced_or_named() {
+        let listed = |name: &str, versions: &[&str], dependencies: &[&str]| {
+            let mut p = package(CatalogSource::Thunderstore);
+            p.full_name = format!("Team-{name}");
+            p.versions = versions.iter().map(|v| serde_json::from_value(serde_json::json!({"name":name,"full_name":"","description":"","icon":"","version_number":v,"dependencies":dependencies,"download_url":"","downloads":0,"date_created":""})).unwrap()).collect();
+            p
+        };
+        let written = ["denikson-BepInExPack_Valheim-5.4.2202", "BepInEx-BepInExPack-5.4.2100", "Team-Library-1.0.0", "Team-Library-1.2.0", "Team-Library-3.0.0", "sinai-dev-UnityExplorer-4.8.2"];
+        let packages = [listed("Library", &["2.0.0", "1.10.0", "1.2.0"], &[]), listed("Pack", &["1.0.0"], &written)];
+        let (mended, _) = mend(&packages, &[], &[("Team-Pack".into(), "1.0.0".into())]);
+        assert_eq!(mended[0].versions[0].dependencies, ["denikson-BepInExPack_Valheim-5.4.2202", "Team-Library-1.2.0", "Team-Library-1.2.0"]);
+        let gaps = Offered::new(&packages, &[]).gaps(packages[1].versions[0].dependencies.iter());
+        assert_eq!(gaps.replaced, [Replaced { full_name: "Team-Library".into(), wanted: "1.0.0".into(), version: "1.2.0".into() }]);
+        assert_eq!(gaps.missing, ["Team-Library 3.0.0", "sinai-dev-UnityExplorer 4.8.2"]);
+        // What is installed already is not replaced, and a mod added by hand counts.
+        let mut mine = [installed(Some(CatalogSource::Thunderstore)), installed(None)];
+        (mine[0].full_name, mine[0].version) = ("Team-Library".into(), "3.0.0".into());
+        (mine[1].full_name, mine[1].version) = ("sinai-dev-UnityExplorer".into(), "0.0.0".into());
+        assert_eq!(Offered::new(&packages, &mine).gaps(packages[1].versions[0].dependencies.iter()), Gaps::default());
     }
     #[test]
     fn legacy_profiles_pin_to_old_catalog_without_relabeling_manual_mods() {

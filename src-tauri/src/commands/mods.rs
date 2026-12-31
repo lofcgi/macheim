@@ -29,11 +29,12 @@ pub async fn install_mod(
     full_name: String,
     version: Option<String>,
     source: Option<crate::models::profile::CatalogSource>,
+    without_missing: Option<bool>,
     state: tauri::State<'_, Mutex<AppState>>,
     _app: tauri::AppHandle,
 ) -> AppResult<Vec<InstalledMod>> {
     let version = version.ok_or_else(|| AppError::Mod("Select a package version first".into()))?;
-    super::updates::change_mod_version(full_name, version, source, state).await
+    super::updates::change_mod_version(full_name, version, source, without_missing, state).await
 }
 
 /// Uninstall a mod.
@@ -136,11 +137,12 @@ pub async fn install_modpack(
     full_name: String,
     version: String,
     source: Option<crate::models::profile::CatalogSource>,
+    without_missing: Option<bool>,
     state: tauri::State<'_, Mutex<AppState>>,
     app: tauri::AppHandle,
 ) -> AppResult<Vec<InstalledMod>> {
     info!("Command: install_modpack({})", full_name);
-    install_mod(full_name, Some(version), source, state, app).await
+    install_mod(full_name, Some(version), source, without_missing, state, app).await
 }
 
 /// Sync mods: ensure all profile mods exist in the game directory,
@@ -203,8 +205,7 @@ pub async fn sync_mods(
             if !m.enabled || m.full_name == "denikson-BepInExPack_Valheim" {
                 return false;
             } // Sync must not re-enable disabled mods.
-            let mod_dir = plugins_dir.join(&m.full_name);
-            !mod_dir.exists() || dir_is_empty(&mod_dir)
+            !mod_installer::has_files(m, &game_root.join("BepInEx"))
         })
         .collect();
 
@@ -337,15 +338,6 @@ pub async fn sync_mods(
     Ok(result)
 }
 
-fn dir_is_empty(path: &std::path::Path) -> bool {
-    if path.is_file() {
-        return false;
-    }
-    match std::fs::read_dir(path) {
-        Ok(mut entries) => entries.next().is_none(),
-        Err(_) => true,
-    }
-}
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct SyncResult {

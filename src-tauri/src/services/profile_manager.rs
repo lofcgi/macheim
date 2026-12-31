@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use tracing::warn;
 
-pub(crate) const SYNC_DIRS: [&str; 4] = ["plugins", "patchers", "config", "plugins_disabled"];
+pub(crate) const SYNC_DIRS: [&str; 5] = ["plugins", "patchers", "config", "plugins_disabled", "patchers_disabled"];
 const ACTIVE_MARKER: &str = ".macheim-active-profile";
 
 pub fn validate_name(name: &str) -> AppResult<()> {
@@ -230,7 +230,7 @@ pub fn import_existing_mods(name: &str, root: &Path) -> AppResult<Vec<String>> {
     save_profile(&profile)?;
     Ok(added)
 }
-/// Mod folders keep no manifest, so a recovery profile can only learn a live
+/// Mod folders kept no manifest before 1.6.0, so a recovery profile can only learn a live
 /// mod's version, icon and source from the profiles that installed it. When
 /// they disagree, the live version is unknown and the mod stays unverified.
 fn known_live_mods(profiles: &[Profile], bepinex: &Path) -> AppResult<Vec<InstalledMod>> {

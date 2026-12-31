@@ -43,8 +43,8 @@ pub fn split_version(wanted: &str) -> (&str, Option<&str>) {
     if let Some((name, version)) = wanted.rsplit_once('@') {
         return (name, Some(version));
     }
-    match wanted.rsplit_once('-') {
-        Some((name, version)) if name.contains('-') && semver::Version::parse(version).is_ok() => (name, Some(version)),
+    match crate::models::thunderstore::split_version(wanted) {
+        Some((name, version)) if semver::Version::parse(version).is_ok() => (name, Some(version)),
         _ => (wanted, None),
     }
 }
@@ -448,6 +448,7 @@ mod tests {
     fn versions_and_addresses_are_understood() {
         assert_eq!(split_version("Team-My_Mod@1.2.3"), ("Team-My_Mod", Some("1.2.3")));
         assert_eq!(split_version("Team-My_Mod-1.2.3"), ("Team-My_Mod", Some("1.2.3")));
+        assert_eq!(split_version("Team-Mod-1.0.0-beta.1"), ("Team-Mod", Some("1.0.0-beta.1")));
         assert_eq!(split_version("Team-Mod"), ("Team-Mod", None));
         assert_eq!(without_address("https://thunderstore.io/c/valheim/p/Team/Mod/"), "Team-Mod");
         assert_eq!(without_address("https://valheim.hexium.gg/package/Team/Mod/?x=1"), "Team-Mod");

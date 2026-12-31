@@ -69,6 +69,7 @@ impl Mac {
             package("thunderstore", "Team", "Offline", &[("1.0.0", &["Team-Library-1.0.0"])]),
             package("thunderstore", "Other", "Boats", &[("9.0.0", &[])]),
             package("thunderstore", "Team", "Both", &[("1.0.0", &[])]),
+            package("thunderstore", "Team", "OldPack", &[("1.0.0", &["Team-Library-1.2.0", "sinai-dev-UnityExplorer-4.8.2", "BepInEx-BepInExPack-5.4.2100"])]),
             deprecated(package("thunderstore", "Team", "Moved", &[("1.0.0", &["Team-Library-1.0.0"])])),
             deprecated(package("thunderstore", "Team", "Gone", &[("1.0.0", &[])])),
         ]);
@@ -233,6 +234,21 @@ fn needed_mods_are_not_pulled_out_from_under_others() {
     mac.ok("enable Team-Library --yes");
     assert!(mac.ok("remove Team-Boats --yes")["warnings"][0].as_str().unwrap().contains("Team-Library"));
     assert_eq!(mac.mods("Default").len(), 1);
+}
+
+#[test]
+fn a_pack_with_withdrawn_mods_installs_after_asking() {
+    let mac = Mac::new();
+    let error = mac.fails("install Team-OldPack --yes", "missing_dependencies");
+    assert!(error["message"].as_str().unwrap().contains("sinai-dev-UnityExplorer 4.8.2"), "{error}");
+    let next = error["next"][0].as_str().unwrap();
+    assert!(next.starts_with("macheim-cli install Team-OldPack@1.0.0 --without-missing"), "{next}");
+    let done = mac.ok("install Team-OldPack --without-missing --yes");
+    assert!(done["warnings"].to_string().contains("Team-Library 1.2.0 is no longer offered. This uses Team-Library 1.5.0"), "{done}");
+    assert_eq!(mac.mods("Default").iter().map(|m| (m.0.as_str(), m.1.as_str())).collect::<Vec<_>>(), [("Team-Library", "1.5.0"), ("Team-OldPack", "1.0.0")]);
+    // The missing mod doesn't stand in the way of the next change.
+    mac.ok("install Team-Both --yes");
+    mac.ok("update --yes");
 }
 
 #[test]

@@ -29,7 +29,7 @@ export default function DownloadSettings() {
         <option value="hetzner">Hetzner (hcdn)</option>
       </select>
     </label>
-    <p className="text-xs text-[var(--color-text-secondary)]">If a download host is blocked, you can explicitly choose another Thunderstore CDN and retry. This does not disable security software or silently fall back to another host. Hexium URLs and catalogs are unchanged. Applies to new downloads.</p>
+    <p className="text-xs text-[var(--color-text-secondary)]">If a download host is blocked, you can explicitly choose another Thunderstore CDN and retry. This does not disable security software or silently fall back to another host. The mod list from Thunderstore comes from the same server. Hexium has only one. Applies to new downloads.</p>
     {error && <p role="alert">{error}</p>}
     {saved && <p role="status">Download preference saved.</p>}
   </section>;

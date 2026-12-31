@@ -84,51 +84,41 @@ pub struct ParsedDependency {
 }
 
 impl ParsedDependency {
-    /// Parse a Thunderstore dependency string like "Author-ModName-1.2.3"
+    /// Parse a dependency string like "Author-ModName-1.2.3". Authors can have hyphens in their
+    /// name, and versions on Hexium can end in "-beta.1".
     pub fn parse(dep: &str) -> Option<Self> {
-        // Format: "Author-Name-Major.Minor.Patch"
-        // Split from the right to find the version part
-        let parts: Vec<&str> = dep.split('-').collect();
-        if parts.len() < 3 {
-            return None;
+        let (full_name, version) = split_version(dep)?;
+        let (author, name) = full_name.split_once('-')?;
+        Some(Self { author: author.into(), name: name.into(), full_name: full_name.into(), version: version.into() })
+    }
+}
+
+/// "Author-ModName-1.2.3" → "Author-ModName" and "1.2.3".
+pub fn split_version(text: &str) -> Option<(&str, &str)> {
+    text.match_indices('-').skip(1).map(|(i, _)| (&text[..i], &text[i + 1..]))
+        .find(|(_, version)| semver::Version::parse(version).is_ok())
+        // A version that isn't valid is refused later, with its text in the message.
+        .or_else(|| text.rsplit_once('-').filter(|(name, version)| name.contains('-') && version.starts_with(|c: char| c.is_ascii_digit())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_every_kind_of_dependency() {
+        let parsed = |text| ParsedDependency::parse(text).map(|d| (d.full_name, d.version));
+        for (text, name, version) in [
+            ("Team-My_Mod-1.2.3", "Team-My_Mod", "1.2.3"),
+            ("sinai-dev-UnityExplorer-4.8.2", "sinai-dev-UnityExplorer", "4.8.2"),
+            ("Vlad-00003-WishboneHighlight-1.0.0", "Vlad-00003-WishboneHighlight", "1.0.0"),
+            ("DrakeMods-DrakeModsLibs-1.0.0-beta.1", "DrakeMods-DrakeModsLibs", "1.0.0-beta.1"),
+            ("Team-Mod-1.0", "Team-Mod", "1.0"),
+        ] {
+            assert_eq!(parsed(text), Some((name.into(), version.into())), "{text}");
         }
-
-        // The version is always the last part and contains dots
-        // Author is first, name is everything between
-        let author = parts[0].to_string();
-
-        // Find where version starts (last part that looks like a semver)
-        // Walk backwards to find the version segment
-        let mut version_idx = parts.len();
-        for i in (1..parts.len()).rev() {
-            if parts[i].contains('.') {
-                version_idx = i;
-                break;
-            }
+        for text in ["", "Mod-1.2.3", "Team-Mod", "Team-Some-Mod"] {
+            assert_eq!(parsed(text), None, "{text}");
         }
-
-        if version_idx >= parts.len() || version_idx < 2 {
-            // Fallback: assume last part is version
-            if parts.len() == 3 {
-                return Some(Self {
-                    author: parts[0].to_string(),
-                    name: parts[1].to_string(),
-                    full_name: format!("{}-{}", parts[0], parts[1]),
-                    version: parts[2].to_string(),
-                });
-            }
-            return None;
-        }
-
-        let name = parts[1..version_idx].join("-");
-        let version = parts[version_idx..].join("-");
-        let full_name = format!("{}-{}", author, name);
-
-        Some(Self {
-            author,
-            name,
-            full_name,
-            version,
-        })
     }
 }
