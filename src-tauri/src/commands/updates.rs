@@ -28,7 +28,6 @@ where
     Fut: std::future::Future<Output = AppResult<Vec<u8>>>,
 {
     let stage = tempfile::tempdir()?;
-    profile_manager::replace_bepinex_dirs(&root.join("BepInEx"), &stage.path().join("BepInEx"))?;
     let mut staged_profile = profile.clone();
     let mut chosen = Vec::new();
     for dep in &plan {
@@ -42,16 +41,25 @@ where
     use futures_util::StreamExt;
     let urls: Vec<String> = chosen.iter().map(|(_, _, v)| v.download_url.clone()).collect();
     let mut downloads = std::pin::pin!(futures_util::stream::iter(urls).map(&download).buffered(4));
-    for (dep, p, v) in chosen {
+    let named = |dep: &dependency_resolver::ResolvedDependency, e: AppError| match e {
+        AppError::Network(e) => AppError::Network(format!("{} {}: {e}", dep.full_name, dep.version)),
+        e => AppError::Mod(format!("{} {}: {e}", dep.full_name, dep.version)),
+    };
+    let archives = tempfile::tempdir()?;
+    let archive = |n: usize| archives.path().join(n.to_string());
+    for (n, (dep, ..)) in chosen.iter().enumerate() {
         let Some(bytes) = downloads.next().await else { break };
-        let named = |e: AppError| match e {
-            AppError::Network(e) => AppError::Network(format!("{} {}: {e}", dep.full_name, dep.version)),
-            e => AppError::Mod(format!("{} {}: {e}", dep.full_name, dep.version)),
-        };
-        let bytes = bytes.map_err(named)?;
+        std::fs::write(archive(n), bytes.map_err(|e| named(dep, e))?)?;
+    }
+    // Only now, because the downloads can take minutes: mods and settings that the user puts into
+    // the game folder meanwhile have to stay.
+    profile_manager::replace_bepinex_dirs(&root.join("BepInEx"), &stage.path().join("BepInEx"))?;
+    for (n, (dep, p, v)) in chosen.into_iter().enumerate() {
+        let bytes = std::fs::read(archive(n))?;
+        std::fs::remove_file(archive(n))?;
         let previous = profile.mods.iter().find(|m| m.full_name == dep.full_name);
         let enabled = previous.is_none_or(|m| m.enabled);
-        let mut result = mod_installer::stage_package(p, v, &bytes, stage.path(), enabled).map_err(named)?;
+        let mut result = mod_installer::stage_package(p, v, &bytes, stage.path(), enabled).map_err(|e| named(dep, e))?;
         result.keep_version = previous.is_some_and(|m| m.keep_version);
         staged_profile.mods.retain(|m| m.full_name != dep.full_name);
         staged_profile.mods.push(result);
@@ -511,6 +519,26 @@ mod tests {
             assert!(!folder.join("new.dll").exists());
             assert_eq!(serde_json::to_vec(&profile).unwrap(), before);
         }
+    }
+    #[tokio::test]
+    async fn what_the_user_adds_to_the_game_folder_during_the_download_stays() {
+        let root = tempfile::tempdir().unwrap();
+        let game = root.path().join("BepInEx");
+        std::fs::create_dir_all(game.join("config")).unwrap();
+        std::fs::write(game.join("config/a.cfg"), "Speed = 1").unwrap();
+        let packages = vec![package()];
+        let profile = crate::models::Profile::new("Test".into(), "".into());
+        let plan = dependency_resolver::resolve_plan(&[("Team-Mod".into(), "2.0.0".into())], &packages, &[]).unwrap();
+        let (_, stage) = stage_plan(&profile, root.path(), &packages, plan, |_| async {
+            std::fs::create_dir_all(game.join("plugins/ByHand")).unwrap();
+            std::fs::write(game.join("plugins/ByHand/hand.dll"), "hand").unwrap();
+            std::fs::write(game.join("config/a.cfg"), "Speed = 2").unwrap();
+            Ok(archive("Mod"))
+        }).await.unwrap();
+        let next = stage.path().join("BepInEx");
+        assert!(next.join("plugins/Team-Mod/new.dll").exists());
+        assert_eq!(std::fs::read_to_string(next.join("plugins/ByHand/hand.dll")).unwrap(), "hand");
+        assert_eq!(std::fs::read_to_string(next.join("config/a.cfg")).unwrap(), "Speed = 2");
     }
     #[test]
     fn mismatched_manifest_dependencies_are_rejected_before_removal() {
