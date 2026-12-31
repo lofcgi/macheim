@@ -4,6 +4,7 @@ import { getCompatibility, applyCompatibility } from "../../lib/tauri";
 import type { CompatibilityStatus } from "../../lib/types";
 import CompatibilityPage from "./CompatibilityPage";
 vi.mock("../../lib/tauri", () => ({ getCompatibility: vi.fn(), applyCompatibility: vi.fn() }));
+vi.mock("./ShaderHelper", () => ({ ShaderHelperCard: () => null }));
 const status: CompatibilityStatus = {
   profile_name: "Friends", settings: { automatic: true, disabled_rules: [] },
   catalog: { revision: 1, plugin_version: "0.2.0", game_version: "0.221.12", unity_version: "6000.0.61f1", rules: [], requirements: [] },

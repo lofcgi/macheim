@@ -16,6 +16,7 @@ import { useAppStore } from "../../store/appStore";
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { loadCatalog } from "../../lib/catalog";
 import type { InstalledMod } from "../../lib/types";
+import { ShaderHelperBanner } from "../compatibility/ShaderHelper";
 import {
   getInstalledMods,
   toggleMod,
@@ -184,6 +185,7 @@ export default function InstalledModList() {
 
   return (
     <div>
+      <ShaderHelperBanner />
       {/* Search + Stats */}
       <div className="flex flex-col gap-4 mb-6">
         <div className="relative">
