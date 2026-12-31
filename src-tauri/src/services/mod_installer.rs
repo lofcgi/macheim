@@ -137,6 +137,64 @@ fn install_mod_files(extracted_dir: &Path, mod_name: &str, bepinex_dir: &Path) -
     Ok(())
 }
 
+/// Install one downloaded package into a staged game root, after checking that the archive is
+/// the package that was planned.
+pub fn stage_package(
+    p: &crate::models::ThunderstorePackage,
+    v: &crate::models::thunderstore::PackageVersion,
+    bytes: &[u8],
+    root: &std::path::Path,
+    enabled: bool,
+) -> AppResult<InstalledMod> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))?;
+    let mut raw = Vec::new();
+    std::io::Read::read_to_end(&mut archive.by_name("manifest.json")?, &mut raw)?;
+    let manifest = crate::models::manifest::Manifest::from_slice(&raw)?;
+    // Catalogs may add loader requirements absent from the upstream manifest.
+    // Reject archive requirements not covered by the already validated plan.
+    let covered = manifest.dependencies.iter().all(|dependency| {
+        use crate::models::thunderstore::ParsedDependency;
+        let Some(required) = ParsedDependency::parse(dependency) else {
+            return false;
+        };
+        v.dependencies.iter().any(|entry| {
+            let Some(planned) = ParsedDependency::parse(entry) else {
+                return false;
+            };
+            planned.full_name == required.full_name
+                && match (
+                    semver::Version::parse(&planned.version),
+                    semver::Version::parse(&required.version),
+                ) {
+                    (Ok(a), Ok(b)) => a >= b,
+                    _ => false,
+                }
+        })
+    });
+    if manifest.name != p.name || manifest.version_number != v.version_number || !covered {
+        return Err(AppError::Mod(
+            "Downloaded manifest does not match the selected package/version/dependencies".into(),
+        ));
+    }
+    uninstall_mod(&p.full_name, root)?;
+    let mut result = install_mod_from_bytes(
+        &p.owner,
+        &p.name,
+        &v.version_number,
+        &v.description,
+        &v.icon,
+        &v.dependencies,
+        bytes,
+        root,
+    )?;
+    if !enabled && root.join("BepInEx/plugins").join(&p.full_name).exists() {
+        toggle_mod(&p.full_name, false, root)?;
+    }
+    result.enabled = enabled;
+    result.source = Some(p.source);
+    Ok(result)
+}
+
 /// Uninstall a mod by removing its files.
 pub fn uninstall_mod(mod_full_name: &str, game_root: &Path) -> AppResult<()> {
     crate::services::profile_manager::validate_name(mod_full_name)?;

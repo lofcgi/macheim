@@ -40,6 +40,8 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 futures-util = "0.3"
 flate2 = "1"
+base64 = "0.22"
+serde-saphyr = { version = "3.2", default-features = false, features = ["deserialize"] }
 tauri-plugin-updater = "~2.12"
 tauri-plugin-process = "~2.3"
 

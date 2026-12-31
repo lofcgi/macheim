@@ -312,6 +312,50 @@ pub async fn download_mod(download_url: &str) -> AppResult<Vec<u8>> {
     download_mod_with_progress(download_url, None).await
 }
 
+/// For long lists, where one dropped connection should not end the whole import.
+pub async fn download_mod_with_retry(download_url: &str) -> AppResult<Vec<u8>> {
+    let mut wait = std::time::Duration::from_secs(1);
+    for _ in 0..2 {
+        match download_mod(download_url).await {
+            Err(AppError::Network(error)) => debug!("Retrying a download: {error}"),
+            result => return result,
+        }
+        tokio::time::sleep(wait).await;
+        wait *= 3;
+    }
+    download_mod(download_url).await
+}
+
+/// Look up a profile code made by r2modman, Thunderstore Mod Manager or Gale.
+pub async fn fetch_profile_code(code: &str) -> AppResult<String> {
+    use futures_util::StreamExt;
+    const MAX_BODY: usize = 40 * 1024 * 1024;
+    if !super::profile_share::is_code(code) {
+        return Err(AppError::Profile("A profile code looks like 01234567-89ab-cdef-0123-456789abcdef.".into()));
+    }
+    let client = http_client()?;
+    for host in ["thunderstore.io", "hexium.gg"] {
+        let url = format!("https://{host}/api/experimental/legacyprofile/get/{code}/");
+        let response = client.get(url).send().await
+            .map_err(|e| AppError::Network(format!("Could not look up the code: {e}")))?;
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            continue;
+        }
+        let response = response.error_for_status()
+            .map_err(|e| AppError::Network(format!("Could not look up the code: {e}")))?;
+        let mut body = Vec::new();
+        let mut stream = response.bytes_stream();
+        while let Some(chunk) = stream.next().await {
+            body.extend_from_slice(&chunk.map_err(|e| AppError::Network(format!("Download interrupted: {e}")))?);
+            if body.len() > MAX_BODY {
+                return Err(AppError::Network("The shared profile is too large.".into()));
+            }
+        }
+        return String::from_utf8(body).map_err(|_| AppError::Profile("The code does not lead to a mod profile.".into()));
+    }
+    Err(AppError::Profile("No profile was found for this code. It may have expired, or it has a typo.".into()))
+}
+
 /// Progress callback type: (downloaded_bytes, total_bytes_option)
 pub type ProgressFn = Box<dyn Fn(u64, Option<u64>) + Send>;
 

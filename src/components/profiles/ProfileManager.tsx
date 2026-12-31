@@ -8,7 +8,12 @@ import {
   X,
   Clock,
   Package,
+  Share2,
+  FileDown,
 } from "lucide-react";
+import type { Profile } from "../../lib/types";
+import ShareProfile from "./ShareProfile";
+import ImportProfile from "./ImportProfile";
 import { useProfileStore } from "../../store/profileStore";
 import { useAppStore } from "../../store/appStore";
 import {
@@ -40,6 +45,8 @@ export default function ProfileManager() {
   const [isCreating, setIsCreating] = useState(false);
   const [newName, setNewName] = useState("");
   const [deletingProfile, setDeletingProfile] = useState<string | null>(null);
+  const [sharing, setSharing] = useState<Profile | null>(null);
+  const [importing, setImporting] = useState(false);
 
   useEffect(() => {
     async function load() {
@@ -122,16 +129,36 @@ export default function ProfileManager() {
             Manage separate mod configurations for different playstyles.
           </p>
         </div>
-        <button
-          onClick={() => setIsCreating(true)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium
-            bg-[var(--color-accent-primary)] text-white
-            hover:bg-[var(--color-accent-primary-hover)] active:scale-[0.98] transition-all cursor-pointer"
-        >
-          <Plus size={16} />
-          New Profile
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={() => setImporting(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium
+              border border-[var(--color-border-default)] text-[var(--color-text-secondary)]
+              hover:bg-[var(--color-bg-elevated)] hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
+          >
+            <FileDown size={16} />
+            Import
+          </button>
+          <button
+            onClick={() => setIsCreating(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium
+              bg-[var(--color-accent-primary)] text-white
+              hover:bg-[var(--color-accent-primary-hover)] active:scale-[0.98] transition-all cursor-pointer"
+          >
+            <Plus size={16} />
+            New Profile
+          </button>
+        </div>
       </div>
+
+      {sharing && <ShareProfile profile={sharing} onClose={() => setSharing(null)} />}
+      {importing && (
+        <ImportProfile
+          onClose={() => setImporting(false)}
+          onImported={async () => setProfiles(await listProfiles())}
+          onSwitch={handleSwitch}
+        />
+      )}
 
       {/* Create form */}
       {isCreating && (
@@ -234,6 +261,18 @@ export default function ProfileManager() {
                   </span>
                 </div>
               </div>
+
+              <button
+                onClick={() => setSharing(profile)}
+                aria-label={`Share ${profile.name}`}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium
+                  border border-[var(--color-border-default)] text-[var(--color-text-secondary)]
+                  hover:bg-[var(--color-bg-elevated)] hover:text-[var(--color-text-primary)]
+                  transition-colors cursor-pointer"
+              >
+                <Share2 size={13} />
+                Share
+              </button>
 
               {!isActive && (
                 <button

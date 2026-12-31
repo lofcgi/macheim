@@ -26,7 +26,10 @@ export default function ProgressOverlay() {
   useEffect(() => {
     const unlisten = listen<ProgressEvent>("mod-progress", (event) => {
       const p = event.payload;
-      if (p.stage === "done") {
+      if (p.stage === "failed") {
+        setVisible(false);
+        setProgress(null);
+      } else if (p.stage === "done") {
         // Show done briefly then hide
         setProgress(p);
         setTimeout(() => {

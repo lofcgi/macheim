@@ -38,6 +38,8 @@ pub struct AppState {
     pub thunderstore_cache: Option<Vec<ThunderstorePackage>>,
     /// When the Thunderstore cache was last updated
     pub cache_updated_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// The shared profile the user is looking at, with the id of its preview
+    pub shared_profile: Option<(u32, Arc<services::profile_share::SharedProfile>)>,
 }
 
 impl Default for AppState {
@@ -49,6 +51,7 @@ impl Default for AppState {
             active_profile: "Default".to_string(),
             thunderstore_cache: None,
             cache_updated_at: None,
+            shared_profile: None,
         }
     }
 }
@@ -129,8 +132,11 @@ pub fn run() {
             commands::profiles::switch_profile,
             commands::profiles::delete_profile,
             commands::profiles::clone_profile,
+            commands::profiles::preview_profile_export,
             commands::profiles::export_profile,
+            commands::profiles::preview_profile_import,
             commands::profiles::import_profile,
+            commands::profiles::cancel_profile_import,
             commands::profiles::get_active_profile,
             // Config editor
             commands::config::get_config_files,

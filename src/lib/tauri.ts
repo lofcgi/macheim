@@ -10,6 +10,9 @@ import type {
   PackageDetail,
   InstalledMod,
   Profile,
+  ProfileExportPreview,
+  ProfileImportPreview,
+  ProfileImportResult,
   ConfigFile,
   ConfigFileSummary,
   BackupInfo,
@@ -128,6 +131,26 @@ export async function getActiveProfile(): Promise<string> { return invoke("get_a
 
 export async function deleteProfile(name: string): Promise<void> {
   return invoke("delete_profile", { name });
+}
+
+export async function previewProfileExport(name: string): Promise<ProfileExportPreview> {
+  return invoke<ProfileExportPreview>("preview_profile_export", { name });
+}
+
+export async function exportProfile(name: string, path: string, files: string[]): Promise<void> {
+  return invoke("export_profile", { name, path, files });
+}
+
+export async function previewProfileImport(from: { path: string } | { code: string }): Promise<ProfileImportPreview> {
+  return invoke<ProfileImportPreview>("preview_profile_import", from);
+}
+
+export async function importProfile(id: number, name: string, withConfigs: boolean): Promise<ProfileImportResult> {
+  return invoke<ProfileImportResult>("import_profile", { id, name, withConfigs });
+}
+
+export async function cancelProfileImport(id: number): Promise<void> {
+  return invoke("cancel_profile_import", { id });
 }
 
 // ── Config Editor ───────────────────────────────────────────────

@@ -16,62 +16,6 @@ pub struct ModUpdate {
     latest_version: String,
 }
 
-fn stage_package(
-    p: &crate::models::ThunderstorePackage,
-    v: &crate::models::thunderstore::PackageVersion,
-    bytes: &[u8],
-    root: &std::path::Path,
-    enabled: bool,
-) -> AppResult<InstalledMod> {
-    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))?;
-    let mut raw = Vec::new();
-    std::io::Read::read_to_end(&mut archive.by_name("manifest.json")?, &mut raw)?;
-    let manifest = crate::models::manifest::Manifest::from_slice(&raw)?;
-    // Catalogs may add loader requirements absent from the upstream manifest.
-    // Reject archive requirements not covered by the already validated plan.
-    let covered = manifest.dependencies.iter().all(|dependency| {
-        use crate::models::thunderstore::ParsedDependency;
-        let Some(required) = ParsedDependency::parse(dependency) else {
-            return false;
-        };
-        v.dependencies.iter().any(|entry| {
-            let Some(planned) = ParsedDependency::parse(entry) else {
-                return false;
-            };
-            planned.full_name == required.full_name
-                && match (
-                    semver::Version::parse(&planned.version),
-                    semver::Version::parse(&required.version),
-                ) {
-                    (Ok(a), Ok(b)) => a >= b,
-                    _ => false,
-                }
-        })
-    });
-    if manifest.name != p.name || manifest.version_number != v.version_number || !covered {
-        return Err(AppError::Mod(
-            "Downloaded manifest does not match the selected package/version/dependencies".into(),
-        ));
-    }
-    mod_installer::uninstall_mod(&p.full_name, root)?;
-    let mut result = mod_installer::install_mod_from_bytes(
-        &p.owner,
-        &p.name,
-        &v.version_number,
-        &v.description,
-        &v.icon,
-        &v.dependencies,
-        bytes,
-        root,
-    )?;
-    if !enabled && root.join("BepInEx/plugins").join(&p.full_name).exists() {
-        mod_installer::toggle_mod(&p.full_name, false, root)?;
-    }
-    result.enabled = enabled;
-    result.source = Some(p.source);
-    Ok(result)
-}
-
 async fn stage_plan<F, Fut>(
     profile: &crate::models::Profile,
     root: &std::path::Path,
@@ -97,7 +41,7 @@ where
         let bytes = download(v.download_url.clone()).await?;
         let previous = profile.mods.iter().find(|m| m.full_name == dep.full_name);
         let enabled = previous.is_none_or(|m| m.enabled);
-        let mut result = stage_package(p, v, &bytes, stage.path(), enabled)?;
+        let mut result = mod_installer::stage_package(p, v, &bytes, stage.path(), enabled)?;
         result.keep_version = previous.is_some_and(|m| m.keep_version);
         staged_profile.mods.retain(|m| m.full_name != dep.full_name);
         staged_profile.mods.push(result);
@@ -262,6 +206,7 @@ async fn change_versions(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::services::mod_installer::stage_package;
     use std::io::Write;
     #[tokio::test]
     async fn mixed_install_stages_both_origins_and_single_shared_dependency() {
@@ -497,7 +442,7 @@ mod tests {
             v.dependencies, manifest.dependencies
         );
         let root = tempfile::tempdir().unwrap();
-        let installed = stage_package(p, v, &bytes, root.path(), false).unwrap();
+        let installed = mod_installer::stage_package(p, v, &bytes, root.path(), false).unwrap();
         assert!(!installed.enabled);
         assert!(root
             .path()

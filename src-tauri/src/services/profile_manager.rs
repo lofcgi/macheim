@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use tracing::warn;
 
-const SYNC_DIRS: [&str; 4] = ["plugins", "patchers", "config", "plugins_disabled"];
+pub(crate) const SYNC_DIRS: [&str; 4] = ["plugins", "patchers", "config", "plugins_disabled"];
 const ACTIVE_MARKER: &str = ".macheim-active-profile";
 
 pub fn validate_name(name: &str) -> AppResult<()> {
@@ -245,7 +245,7 @@ fn known_live_mods(profiles: &[Profile], bepinex: &Path) -> AppResult<Vec<Instal
     }
     Ok(known)
 }
-fn register_manual_mods(profile: &mut Profile, bepinex: &Path) -> AppResult<Vec<String>> {
+pub(crate) fn register_manual_mods(profile: &mut Profile, bepinex: &Path) -> AppResult<Vec<String>> {
     let mut tracked: HashSet<_> = profile.mods.iter().map(|m| m.full_name.clone()).collect();
     profile.mods.retain(|m| m.full_name != RETIRED_PATCH_DIR);
     let mut added = Vec::new();
@@ -322,23 +322,6 @@ pub fn set_keep_version(name: &str, full_name: &str, keep: bool) -> AppResult<()
     m.keep_version = keep;
     p.touch();
     save_profile(&p)
-}
-pub fn export_profile(name: &str) -> AppResult<String> {
-    Ok(serde_json::to_string_pretty(&load_profile(name)?)?)
-}
-pub fn import_profile(json: &str, new_name: Option<&str>) -> AppResult<Profile> {
-    let mut p: Profile = serde_json::from_str(json)?;
-    if let Some(name) = new_name {
-        p.name = name.into();
-    }
-    validate_name(&p.name)?;
-    for m in &p.mods {
-        validate_name(&m.full_name)?;
-    }
-    create_profile(&p.name, &p.description)?;
-    p.touch();
-    save_profile(&p)?;
-    Ok(p)
 }
 /// Stage every directory before replacing any data. Restore outgoing directories
 /// on rename failure; retain recovery files if rollback itself cannot complete.

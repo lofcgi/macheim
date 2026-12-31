@@ -10,6 +10,7 @@ pub mod gatekeeper;
 pub mod launcher;
 pub mod mod_installer;
 pub mod profile_manager;
+pub mod profile_share;
 pub mod thunderstore_client;
 
 pub use backup_manager::*;

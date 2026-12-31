@@ -395,7 +395,7 @@ pub async fn list_unmanaged_mods(
     Ok(unmanaged)
 }
 
-fn emit_progress(
+pub(super) fn emit_progress(
     app: &tauri::AppHandle,
     stage: &str,
     mod_name: &str,
