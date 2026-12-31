@@ -1,10 +1,11 @@
 use std::sync::Mutex;
 
-use tracing::info;
+use tracing::{info, warn};
 
 use crate::error::{AppError, AppResult};
 use crate::services::bepinex_installer::{self, BepInExStatus};
 use crate::services::game_detector;
+use crate::services::profile_manager;
 use crate::services::thunderstore_client;
 use crate::AppState;
 
@@ -28,6 +29,7 @@ pub async fn install_bepinex(state: tauri::State<'_, Mutex<AppState>>) -> AppRes
     let packages = vec![thunderstore_client::fetch_bepinex_package().await?];
 
     let game_root = game_detector::prepare_valheim_root(&game_path)?;
+    let first_setup = profile_manager::is_first_setup(&game_root);
 
     bepinex_installer::install_bepinex(&game_root, &packages)
         .await
@@ -40,6 +42,14 @@ pub async fn install_bepinex(state: tauri::State<'_, Mutex<AppState>>) -> AppRes
         .lock()
         .map_err(|e| AppError::BepInEx(format!("Failed to lock state: {}", e)))?;
     s.bepinex_installed = status.installed;
+
+    // Remember the profile that this session's mods go to. Without this the next start can't
+    // tell which profile they belong to (#37).
+    if first_setup && profile_manager::load_profile(&s.active_profile).is_ok_and(|p| p.mods.is_empty()) {
+        if let Err(e) = profile_manager::set_active_profile(&s.active_profile, &game_root) {
+            warn!("Could not record the active profile after setup: {e}");
+        }
+    }
 
     Ok(status)
 }

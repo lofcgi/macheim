@@ -142,10 +142,9 @@ pub fn initialize_game_profile(root: &Path) -> AppResult<String> {
         return Err(AppError::Profile("The saved active profile is missing or invalid. Restore that profile before continuing; game files were not changed.".into()));
     }
     let profiles = list_profiles()?;
-    let has_live_data = SYNC_DIRS.iter().any(|s| {
-        std::fs::read_dir(root.join("BepInEx").join(s)).is_ok_and(|mut e| e.next().is_some())
-    });
-    let name = if (has_live_data && profiles.len() > 1) || profiles.iter().any(|p| !p.mods.is_empty()) {
+    let name = if let Some(name) = only_possible_profile(&profiles, &root.join("BepInEx")) {
+        name
+    } else if (has_live_data(root) && profiles.len() > 1) || profiles.iter().any(|p| !p.mods.is_empty()) {
         let name = format!(
             "Recovered-{}",
             chrono::Utc::now().format("%Y%m%d-%H%M%S-%f")
@@ -160,6 +159,27 @@ pub fn initialize_game_profile(root: &Path) -> AppResult<String> {
     import_existing_mods(&name, root)?;
     set_active_profile(&name, root)?;
     Ok(name)
+}
+fn has_live_data(root: &Path) -> bool {
+    SYNC_DIRS.iter().any(|s| {
+        std::fs::read_dir(root.join("BepInEx").join(s)).is_ok_and(|mut e| e.next().is_some())
+    })
+}
+/// Setup detects the game before BepInEx exists, so the first session starts without an active
+/// marker. This says whether installing BepInEx now starts from nothing and may write one.
+pub fn is_first_setup(root: &Path) -> bool {
+    root.join(ACTIVE_MARKER).symlink_metadata().is_err() && !has_live_data(root)
+}
+/// Without a marker the live files are still unambiguous when there is a single profile and all
+/// of its mods are live. Versions before 1.4.4 left setup in that state, and the next start then
+/// moved the user to a `Recovered-…` profile (#37).
+fn only_possible_profile(profiles: &[Profile], bepinex: &Path) -> Option<String> {
+    let [profile] = profiles else { return None };
+    let live = |m: &InstalledMod| {
+        let dir = if m.enabled { "plugins" } else { "plugins_disabled" };
+        bepinex.join(dir).join(&m.full_name).exists()
+    };
+    (!profile.mods.is_empty() && profile.mods.iter().all(live)).then(|| profile.name.clone())
 }
 pub fn switch_profile(name: &str, root: &Path) -> AppResult<()> {
     load_profile(name)?;
@@ -482,6 +502,34 @@ mod tests {
             assert_eq!((m.version.as_str(), m.source), ("0.0.0", None));
         }
         assert_eq!(recovered.mods.len(), 4);
+    }
+    #[test]
+    fn a_single_profile_whose_mods_are_all_live_is_not_recovered() {
+        let game = tempfile::tempdir().unwrap();
+        let bepinex = game.path().join("BepInEx");
+        std::fs::create_dir_all(bepinex.join("plugins/Team-On")).unwrap();
+        std::fs::create_dir_all(bepinex.join("plugins_disabled/Team-Off")).unwrap();
+        let mut default = Profile::new("Default".into(), "".into());
+        assert_eq!(only_possible_profile(std::slice::from_ref(&default), &bepinex), None);
+        register_manual_mods(&mut default, &bepinex).unwrap();
+        assert_eq!(default.mods.len(), 2);
+        let one = std::slice::from_ref(&default);
+        assert_eq!(only_possible_profile(one, &bepinex).as_deref(), Some("Default"));
+
+        let two = [default.clone(), Profile::new("Other".into(), "".into())];
+        assert_eq!(only_possible_profile(&two, &bepinex), None, "either profile could own the files");
+        std::fs::remove_dir(bepinex.join("plugins/Team-On")).unwrap();
+        assert_eq!(only_possible_profile(one, &bepinex), None, "a tracked mod is not live");
+    }
+    #[test]
+    fn first_setup_is_only_a_game_folder_without_marker_and_mods() {
+        let game = tempfile::tempdir().unwrap();
+        assert!(is_first_setup(game.path()));
+        std::fs::create_dir_all(game.path().join("BepInEx/plugins/Manual")).unwrap();
+        assert!(!is_first_setup(game.path()), "existing mods need the recovery check");
+        std::fs::remove_dir_all(game.path().join("BepInEx")).unwrap();
+        set_active_profile("Default", game.path()).unwrap();
+        assert!(!is_first_setup(game.path()));
     }
     #[test]
     fn missing_disabled_folder_does_not_resurrect_mods() {
