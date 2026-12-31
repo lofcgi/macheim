@@ -198,8 +198,8 @@ If Rosetta isn't installed and you want to use **Play Modded**, run `softwareupd
 
 Macheim does not translate mods or synchronize a server's mod requirements. Use the
 required compatible mod versions on every client/server. Cross-platform multiplayer has
-not been tested end to end. r2modman/Thunderstore profile-code import is not supported; Macheim's
-metadata import/export backend is a different format and is not a PC profile importer.
+not been tested end to end. To give someone else the same mods, versions and settings, see
+[Sharing a profile](#sharing-a-profile).
 
 ### macOS Gatekeeper
 
