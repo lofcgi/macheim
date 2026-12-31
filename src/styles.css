@@ -116,6 +116,7 @@
   .plank-stone:hover:not(:disabled) { --board: #385257; --top: #4f6d72; }
   .plank-small { padding: 2px 9px 4px; min-height: 24px; font-size: 15px; }
   .plank-danger { color: var(--color-error); }
+  .plank-danger:hover:not(:disabled) { --board: #4a2a24; --top: #6e4038; }
   .plank-big { width: calc(100% - 4px); padding: 8px 12px 11px; font-size: 19px; }
 
   /* A quiet square for a row's side actions. */
