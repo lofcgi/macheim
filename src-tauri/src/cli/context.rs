@@ -1,6 +1,6 @@
 //! Where the game and the profiles are, and what a command may work on.
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::output::Failure;
 use super::{Cli, Download};
@@ -107,15 +107,8 @@ impl Context {
         if !self.yes {
             return Ok(None);
         }
-        let give_up = Instant::now() + Duration::from_secs(self.wait);
-        loop {
-            if let Some(lock) = operation_lock::try_acquire()? {
-                return Ok(Some(lock));
-            }
-            if Instant::now() >= give_up {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(200));
+        if let Some(lock) = operation_lock::acquire(Duration::from_secs(self.wait))? {
+            return Ok(Some(lock));
         }
         Err(Failure::new("busy", "The Macheim app or another macheim-cli is changing mods right now. Nothing was changed.")
             .next("Wait until it has finished and run the same command again."))

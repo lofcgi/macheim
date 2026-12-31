@@ -4,7 +4,7 @@ import { confirm } from "@tauri-apps/plugin-dialog";
 import { getInstalledMods, listUnmanagedMods, setKeepVersion, syncMods, checkModUpdates, updateMods, fetchPackages } from "../../lib/tauri";
 import { useModStore } from "../../store/modStore";
 import InstalledModList from "./InstalledModList";
-vi.mock("../../lib/tauri", () => ({ getInstalledMods: vi.fn(), listUnmanagedMods: vi.fn(), syncMods: vi.fn(), toggleMod: vi.fn(), setKeepVersion: vi.fn(), uninstallMod: vi.fn(), checkModUpdates: vi.fn(), changeModVersion: vi.fn(), updateMods: vi.fn(), fetchPackages: vi.fn(), installMod: vi.fn(), nativeLaunchAvailable: vi.fn(async () => false) }));
+vi.mock("../../lib/tauri", () => ({ getInstalledMods: vi.fn(), listUnmanagedMods: vi.fn(), syncMods: vi.fn(), toggleMod: vi.fn(), setKeepVersion: vi.fn(), uninstallMod: vi.fn(), checkModUpdates: vi.fn(), changeModVersion: vi.fn(), updateMods: vi.fn(), fetchPackages: vi.fn(), savedPackages: vi.fn(async () => null), installMod: vi.fn(), nativeLaunchAvailable: vi.fn(async () => false) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ confirm: vi.fn() }));
 const mod = { full_name: "Therzie-Wizardry", author: "Therzie", name: "Wizardry", version: "1.1.8", enabled: true, description: "", icon: "", dependencies: [], installed_at: "" };
 beforeEach(() => {

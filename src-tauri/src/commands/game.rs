@@ -12,7 +12,6 @@ use crate::AppState;
 pub async fn detect_game(state: tauri::State<'_, Mutex<AppState>>) -> AppResult<GameStatus> {
     info!("Command: detect_game");
     crate::adopt_active_profile(&state)?;
-    let _operation = crate::lock_operation(&state)?;
 
     match game_detector::detect_valheim() {
         Ok(path) => {
@@ -28,7 +27,12 @@ pub async fn detect_game(state: tauri::State<'_, Mutex<AppState>>) -> AppResult<
                 .game_path
                 .is_none();
             let recovered_profile = if first_detection && bepinex_installed {
-                Some(profile_manager::initialize_game_profile(&game_root)?)
+                match crate::lock_operation(&state) {
+                    Ok(_operation) => Some(profile_manager::initialize_game_profile(&game_root)?),
+                    // macheim-cli can be downloading for minutes. The app still opens with the
+                    // recorded profile and picks up files added by hand at its next start.
+                    Err(busy) => Some(profile_manager::read_active_profile(&game_root).ok_or(busy)?),
+                }
             } else {
                 None
             };

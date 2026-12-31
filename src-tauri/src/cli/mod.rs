@@ -162,6 +162,9 @@ struct InfoArgs {
     /// List every version
     #[arg(long)]
     versions: bool,
+    /// Don't shorten the readme and the changelog
+    #[arg(long)]
+    full: bool,
 }
 
 #[derive(Args)]

@@ -4,7 +4,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { fetchPackages } from "../../lib/tauri";
 import { useModStore } from "../../store/modStore";
 import ModGrid from "./ModGrid";
-vi.mock("../../lib/tauri", () => ({ fetchPackages: vi.fn() }));
+vi.mock("../../lib/tauri", () => ({ savedPackages: vi.fn(async () => null), fetchPackages: vi.fn() }));
 beforeEach(() => { useModStore.setState({ packages: [], isLoadingPackages: false }); vi.clearAllMocks(); });
 afterEach(cleanup);
 test("catalog failure stays visible instead of looking like an empty search", async () => {

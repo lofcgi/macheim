@@ -82,7 +82,8 @@ fn find_file(target: &Target, wanted: &str) -> Result<(String, PathBuf), Failure
     match found[..] {
         [(name, path)] => Ok((name.clone(), path.clone())),
         [] if files.is_empty() => Err(Failure::new("no_such_file", no_files(target))),
-        [] => Err(Failure::new("no_such_file", format!("No settings file is named \"{wanted}\".")).next("macheim-cli config list")),
+        [] => Err(Failure::new("no_such_file", format!("No settings file is named \"{wanted}\". A mod writes its file when the game first starts with it."))
+            .next("macheim-cli config list")),
         _ => {
             let names: Vec<_> = found.iter().map(|(name, _)| name.as_str()).collect();
             Err(Failure::new("ambiguous", format!("Several files match \"{wanted}\": {}", names.join(", "))).details(json!({"matches": names})))

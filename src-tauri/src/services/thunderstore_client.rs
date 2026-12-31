@@ -117,6 +117,23 @@ pub async fn fetch_all_catalogs(force: bool) -> AppResult<Vec<ThunderstorePackag
     Ok(a.into_iter().chain(b).collect())
 }
 
+/// Both saved catalogs whatever their age, and whether they are recent enough to do without a
+/// download. A catalog that was never saved is no reason to show half of the mods.
+pub fn saved_catalogs() -> Option<(Vec<ThunderstorePackage>, bool)> {
+    use crate::models::profile::CatalogSource;
+    let hexium = get_app_data_dir().join("cache/hexium/packages.json");
+    let recent = |path: &std::path::Path| {
+        let age = path.metadata().and_then(|m| m.modified()).ok().and_then(|time| time.elapsed().ok());
+        age.is_some_and(|age| age.as_secs() < CACHE_MAX_AGE_MINUTES as u64 * 60)
+    };
+    let mut all = load_cache().ok()?;
+    all.iter_mut().for_each(|p| p.source = CatalogSource::Thunderstore);
+    let mut other: Vec<ThunderstorePackage> = decode_json(&std::fs::read(&hexium).ok()?).ok()?;
+    other.iter_mut().for_each(|p| p.source = CatalogSource::Hexium);
+    all.append(&mut other);
+    Some((all, recent(&get_cache_file()) && recent(&hexium)))
+}
+
 async fn fetch_catalog_data(
     source: crate::models::profile::CatalogSource,
     force: bool,

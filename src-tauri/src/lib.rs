@@ -75,7 +75,8 @@ pub fn lock_operation(state: &Mutex<AppState>) -> error::AppResult<OperationGuar
             "Another operation is in progress. Please wait for it to finish.".into(),
         )
     })?;
-    let on_disk = services::operation_lock::try_acquire()?.ok_or_else(|| {
+    // macheim-cli needs milliseconds for most changes, and minutes only while it downloads.
+    let on_disk = services::operation_lock::acquire(std::time::Duration::from_secs(3))?.ok_or_else(|| {
         error::AppError::Mod(
             "Another Macheim window or macheim-cli is changing mods. Please wait for it to finish."
                 .into(),
@@ -146,6 +147,7 @@ pub fn run() {
             commands::bepinex::uninstall_bepinex,
             // Thunderstore
             commands::thunderstore::fetch_packages,
+            commands::thunderstore::saved_packages,
             commands::thunderstore::search_packages,
             commands::thunderstore::get_package_details,
             services::download_settings::get_download_cdn,

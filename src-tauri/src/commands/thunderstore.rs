@@ -44,6 +44,23 @@ pub async fn fetch_packages(
     Ok(listings)
 }
 
+#[derive(serde::Serialize)]
+pub struct SavedPackages {
+    packages: Vec<PackageListing>,
+    recent: bool,
+}
+
+/// The list from last time, to show something while `fetch_packages` downloads the new one.
+#[tauri::command]
+pub async fn saved_packages(state: tauri::State<'_, Mutex<AppState>>) -> AppResult<Option<SavedPackages>> {
+    let Some((packages, recent)) = thunderstore_client::saved_catalogs() else { return Ok(None) };
+    let listings = packages.iter().map(PackageListing::from).collect();
+    let mut state = state.lock().map_err(|e| AppError::Network(format!("Failed to lock state: {}", e)))?;
+    // A download that was faster has the better list.
+    state.thunderstore_cache.get_or_insert(packages);
+    Ok(Some(SavedPackages { packages: listings, recent }))
+}
+
 /// Search packages by query string.
 #[tauri::command]
 pub async fn search_packages(

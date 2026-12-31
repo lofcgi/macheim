@@ -48,6 +48,11 @@ export async function fetchPackages(forceRefresh = false): Promise<ThunderstoreP
   return invoke<ThunderstorePackage[]>("fetch_packages", { forceRefresh });
 }
 
+/** The list from last time, or null. `recent` means that no download is needed. */
+export async function savedPackages(): Promise<{ packages: ThunderstorePackage[]; recent: boolean } | null> {
+  return invoke("saved_packages");
+}
+
 export async function searchPackages(
   query: string
 ): Promise<ThunderstorePackage[]> {

@@ -47,21 +47,20 @@ fn folder() -> PathBuf {
 }
 
 fn write(change: Change, summary: &str, undoes: Option<String>, keep: usize) -> AppResult<Undo> {
-    let now = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
     std::fs::create_dir_all(folder())?;
-    let mut id = now.clone();
-    let mut n = 2;
-    while let Err(error) = std::fs::create_dir(folder().join(&id)) {
-        if error.kind() != std::io::ErrorKind::AlreadyExists || n > 100 {
-            return Err(error.into());
+    // The order of the IDs is the order of the changes, also when a script makes many in a second.
+    let id = loop {
+        let id = chrono::Local::now().format("%Y%m%d-%H%M%S-%3f").to_string();
+        match std::fs::create_dir(folder().join(&id)) {
+            Ok(()) => break id,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => std::thread::sleep(std::time::Duration::from_millis(1)),
+            Err(error) => return Err(error.into()),
         }
-        id = format!("{now}-{n:02}");
-        n += 1;
-    }
+    };
     let dir = folder().join(&id);
     let record = Record { id: id.clone(), summary: summary.into(), change, undoes };
     atomic_write(&dir.join("undo.json"), &serde_json::to_vec_pretty(&record)?)?;
-    remove_old(keep);
+    remove_old(keep, &id);
     Ok(Undo { id, dir })
 }
 
@@ -131,8 +130,9 @@ fn records() -> Vec<Record> {
     records
 }
 
-fn remove_old(keep: usize) {
-    for record in records().into_iter().skip(keep) {
+fn remove_old(keep: usize, current: &str) {
+    // A clock that was set back must not make the current copy the oldest.
+    for record in records().into_iter().skip(keep).filter(|r| r.id != current) {
         if let Err(error) = std::fs::remove_dir_all(folder().join(&record.id)) {
             tracing::warn!("Could not remove an old undo copy: {error}");
         }

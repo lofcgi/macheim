@@ -64,7 +64,7 @@ export default function InstalledModList() {
       const { updates, ...rest } = result;
       setUpdates(updates);
       setAbandoned(rest);
-      addToast({ type: "info", message: updates.length ? `${updates.length} updates available. Check server/modpack requirements before updating.` : "No newer versions found in this profile's catalog." });
+      addToast({ type: "info", message: updates.length ? `${updates.length === 1 ? "1 update" : `${updates.length} updates`} available. Check server/modpack requirements before updating.` : "No newer versions found in this profile's catalog." });
     } catch (err) { addToast({ type: "error", message: `Update check failed: ${err}` }); }
     finally { setChecking(false); }
   }

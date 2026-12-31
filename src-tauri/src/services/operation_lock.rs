@@ -1,6 +1,7 @@
 //! One change at a time, across the app, the command line tool and a second copy of either.
 use std::fs::{File, OpenOptions, TryLockError};
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use super::{compatibility::reject_symlink_ancestors, thunderstore_client::get_app_data_dir};
 use crate::error::AppResult;
@@ -10,9 +11,20 @@ pub struct OperationLock {
     _file: File,
 }
 
-/// `None` means that another Macheim process is changing something right now.
-pub fn try_acquire() -> AppResult<Option<OperationLock>> {
-    try_acquire_in(&get_app_data_dir())
+/// `None` means that another Macheim process is still changing something after `wait`.
+pub fn acquire(wait: Duration) -> AppResult<Option<OperationLock>> {
+    acquire_in(&get_app_data_dir(), wait)
+}
+
+fn acquire_in(dir: &Path, wait: Duration) -> AppResult<Option<OperationLock>> {
+    let give_up = Instant::now() + wait;
+    loop {
+        let lock = try_acquire_in(dir)?;
+        if lock.is_some() || Instant::now() >= give_up {
+            return Ok(lock);
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 fn try_acquire_in(dir: &Path) -> AppResult<Option<OperationLock>> {
@@ -35,8 +47,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let first = try_acquire_in(dir.path()).unwrap();
         assert!(first.is_some());
-        assert!(try_acquire_in(dir.path()).unwrap().is_none());
-        drop(first);
-        assert!(try_acquire_in(dir.path()).unwrap().is_some());
+        assert!(acquire_in(dir.path(), Duration::ZERO).unwrap().is_none());
+        // A short change of the other process is waited for.
+        let other = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(60));
+            drop(first);
+        });
+        assert!(acquire_in(dir.path(), Duration::from_secs(5)).unwrap().is_some());
+        other.join().unwrap();
     }
 }

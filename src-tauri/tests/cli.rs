@@ -244,6 +244,19 @@ fn a_lost_connection_changes_nothing() {
 }
 
 #[test]
+fn many_changes_in_a_second_keep_their_copies() {
+    let mac = Mac::new();
+    mac.ok("install Team-Library --yes");
+    for _ in 0..15 {
+        mac.ok("disable Team-Library --yes");
+        mac.ok("enable Team-Library --yes");
+    }
+    assert_eq!(mac.ok("undo --list")["changes"].as_array().unwrap().len(), 10);
+    mac.ok("undo --yes");
+    assert!(!mac.mods("Default")[0].2, "the newest change was taken back");
+}
+
+#[test]
 fn another_profile_is_changed_without_touching_the_game() {
     let mac = Mac::new();
     mac.ok("install Team-Library --yes");
@@ -273,7 +286,7 @@ fn another_profile_is_changed_without_touching_the_game() {
 fn only_one_process_changes_files() {
     let mac = Mac::new();
     mac.ok("list");
-    let app = macheim_lib::services::operation_lock::try_acquire().unwrap().unwrap();
+    let app = macheim_lib::services::operation_lock::acquire(std::time::Duration::ZERO).unwrap().unwrap();
     mac.fails("install Team-Library --yes --wait 0", "busy");
     mac.ok("install Team-Library --wait 0");
     drop(app);
