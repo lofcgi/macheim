@@ -288,7 +288,12 @@ pub(crate) fn register_manual_mods(profile: &mut Profile, bepinex: &Path) -> App
             {
                 continue;
             }
-            validate_name(&name)?;
+            // Mods written for Windows make folders like "Skies\skybox" while the game runs. They
+            // stay where they are, and must not keep Macheim from opening.
+            if validate_name(&name).is_err() {
+                tracing::warn!("Not listed as a mod: {name:?}");
+                continue;
+            }
             let (author, mod_name) = name.split_once('-').unwrap_or(("Unknown", &name));
             profile.mods.push(InstalledMod {
                 source: None,
@@ -519,6 +524,17 @@ mod tests {
             assert_eq!((m.version.as_str(), m.source), ("0.0.0", None));
         }
         assert_eq!(recovered.mods.len(), 4);
+    }
+    #[test]
+    fn a_folder_that_cannot_be_a_mod_name_is_left_alone() {
+        let game = tempfile::tempdir().unwrap();
+        for folder in ["plugins/Skies", "plugins/Skies\\skybox", "plugins/Trailing ", "plugins_disabled/a:b"] {
+            std::fs::create_dir_all(game.path().join(folder)).unwrap();
+        }
+        let mut profile = Profile::new("Default".into(), "".into());
+        assert_eq!(register_manual_mods(&mut profile, game.path()).unwrap(), ["Skies"]);
+        assert_eq!(profile.mods.len(), 1);
+        assert!(game.path().join("plugins/Skies\\skybox").is_dir());
     }
     #[test]
     fn a_single_profile_whose_mods_are_all_live_is_not_recovered() {
