@@ -38,7 +38,7 @@ A native macOS mod manager for [Valheim](https://store.steampowered.com/app/8929
 - **Sync & Clean** - Re-download missing enabled mod files; confirm before moving unmanaged folders to recoverable storage
 - **Play Modded** - Launch Valheim with mods. On Apple Silicon, choose between Rosetta and running natively without it
 - **Dark viking-themed UI** - Built for the Valheim aesthetic
-- **Lightweight** - 5.7MB DMG, 16MB app (vs Electron-based alternatives at ~1.3GB)
+- **Small** - 12 MB to download, 37 MB installed, with the command line tool
 
 ## Requirements
 
