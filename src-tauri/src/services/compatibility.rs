@@ -17,13 +17,24 @@ const RETIRED_PATCH_FILES: [&str; 3] = [
 
 /// Stage and atomically replace one file.
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> AppResult<()> {
+    atomic_write_with(path, |file| Ok(file.write_all(bytes)?))
+}
+
+/// `write` gets a buffered file, for contents that are too large to put together in memory first.
+pub fn atomic_write_with(
+    path: &Path,
+    write: impl FnOnce(&mut std::io::BufWriter<&mut std::fs::File>) -> AppResult<()>,
+) -> AppResult<()> {
     let parent = path
         .parent()
         .ok_or_else(|| AppError::Mod("Missing parent directory".into()))?;
     reject_symlink_ancestors(path)?;
     std::fs::create_dir_all(parent)?;
     let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-    temp.write_all(bytes)?;
+    let mut file = std::io::BufWriter::new(temp.as_file_mut());
+    write(&mut file)?;
+    file.flush()?;
+    drop(file);
     temp.as_file().sync_all()?;
     temp.persist(path).map_err(|e| AppError::Io(e.error))?;
     Ok(())

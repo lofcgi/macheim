@@ -52,20 +52,27 @@ fn is_cache_valid() -> bool {
 
 /// Load packages from the disk cache.
 fn load_cache() -> AppResult<Vec<ThunderstorePackage>> {
-    let cache_file = get_cache_file();
-    let content = std::fs::read_to_string(&cache_file)?;
-    let packages: Vec<ThunderstorePackage> = serde_json::from_str(&content)?;
+    let packages = read_catalog(&get_cache_file())?;
     debug!("Loaded {} packages from cache", packages.len());
     Ok(packages)
 }
 
+/// A saved catalog has almost 200 MB. Copied into memory first, that much would stay with the app
+/// for good, because macOS keeps large freed blocks for it.
+fn read_catalog(path: &std::path::Path) -> AppResult<Vec<ThunderstorePackage>> {
+    let file = std::fs::File::open(path)?;
+    // SAFETY: saved catalogs are only ever replaced by a new file, never changed in place.
+    let bytes = unsafe { memmap2::Mmap::map(&file)? };
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+fn write_catalog(path: &std::path::Path, packages: &[ThunderstorePackage]) -> AppResult<()> {
+    super::compatibility::atomic_write_with(path, |file| Ok(serde_json::to_writer(file, packages)?))
+}
+
 /// Save packages to the disk cache.
 fn save_cache(packages: &[ThunderstorePackage]) -> AppResult<()> {
-    let cache_dir = get_cache_dir();
-    std::fs::create_dir_all(&cache_dir)?;
-    let cache_file = get_cache_file();
-    let content = serde_json::to_string(packages)?;
-    super::compatibility::atomic_write(&cache_file, content.as_bytes())?;
+    write_catalog(&get_cache_file(), packages)?;
     debug!("Saved {} packages to cache", packages.len());
     Ok(())
 }
@@ -130,7 +137,7 @@ pub fn saved_catalogs() -> Option<(Vec<ThunderstorePackage>, bool)> {
     };
     let mut all = load_cache().ok()?;
     all.iter_mut().for_each(|p| p.source = CatalogSource::Thunderstore);
-    let mut other: Vec<ThunderstorePackage> = decode_json(&std::fs::read(&hexium).ok()?).ok()?;
+    let mut other = read_catalog(&hexium).ok()?;
     other.iter_mut().for_each(|p| p.source = CatalogSource::Hexium);
     all.append(&mut other);
     Some((all, recent(&get_cache_file()) && recent(&hexium)))
@@ -153,7 +160,7 @@ async fn fetch_catalog_data(
                     .is_ok_and(|age| age < std::time::Duration::from_secs(1800))
             })
     {
-        return decode_json(&std::fs::read(cache)?);
+        return read_catalog(&cache);
     }
     let packages = tokio::time::timeout(
         std::time::Duration::from_secs(180),
@@ -161,7 +168,7 @@ async fn fetch_catalog_data(
     )
     .await
     .map_err(|_| AppError::Network("Hexium catalog timed out. Please retry.".into()))??;
-    if let Err(e) = super::compatibility::atomic_write(&cache, &serde_json::to_vec(&packages)?) {
+    if let Err(e) = write_catalog(&cache, &packages) {
         tracing::warn!("Could not save Hexium catalog cache: {e}");
     }
     Ok(packages)
@@ -540,6 +547,21 @@ async fn download_from_cdn(download_url: &str, progress: Option<ProgressFn>, cdn
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_saved_catalog_survives_being_replaced_while_it_is_read() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("cache/packages.json");
+        assert!(super::read_catalog(&path).is_err());
+        super::write_catalog(&path, &[]).unwrap();
+        assert!(super::read_catalog(&path).unwrap().is_empty());
+        let file = std::fs::File::open(&path).unwrap();
+        let mapped = unsafe { memmap2::Mmap::map(&file).unwrap() };
+        super::super::compatibility::atomic_write(&path, b"").unwrap();
+        assert_eq!(&mapped[..], b"[]");
+        // An empty or cut off file is an error and not a crash, so the catalog is downloaded again.
+        assert!(super::read_catalog(&path).is_err());
+    }
+
     #[tokio::test]
     async fn uploads_a_profile_the_way_r2modman_does() {
         use std::io::{Read, Write};

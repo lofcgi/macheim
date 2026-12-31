@@ -96,22 +96,22 @@ impl<'a> Offered<'a> {
     }
 
     /// `dependencies` as they can be installed: without the ones that are gone.
-    fn mended(&self, dependencies: &[String]) -> Option<Vec<String>> {
+    fn mended<T: AsRef<str> + Clone + for<'t> From<&'t str>>(&self, dependencies: &[T]) -> Option<Vec<T>> {
         let mut changed = false;
         let mended = dependencies.iter().filter_map(|text| {
-            let Some(parsed) = ParsedDependency::parse(text) else { return Some(text.clone()) };
+            let Some(parsed) = ParsedDependency::parse(text.as_ref()) else { return Some(text.clone()) };
             match self.fate(&parsed) {
                 Fate::Fine => Some(text.clone()),
-                Fate::Newer(version) => { changed = true; Some(format!("{}-{version}", parsed.full_name)) }
+                Fate::Newer(version) => { changed = true; Some(format!("{}-{version}", parsed.full_name).as_str().into()) }
                 Fate::There | Fate::Gone => { changed = true; None }
             }
         }).collect();
         changed.then_some(mended)
     }
 
-    pub fn gaps<'d>(&self, dependencies: impl Iterator<Item = &'d String>) -> Gaps {
+    pub fn gaps<'d>(&self, dependencies: impl Iterator<Item = &'d str>) -> Gaps {
         let mut gaps = Gaps::default();
-        for parsed in dependencies.filter_map(|text| ParsedDependency::parse(text)) {
+        for parsed in dependencies.filter_map(ParsedDependency::parse) {
             match self.fate(&parsed) {
                 Fate::Newer(version) => {
                     let replaced = Replaced { full_name: parsed.full_name, wanted: parsed.version, version };
@@ -322,14 +322,14 @@ mod tests {
         let packages = [listed("Library", &["2.0.0", "1.10.0", "1.2.0"], &[]), listed("Pack", &["1.0.0"], &written)];
         let (mended, _) = mend(&packages, &[], &[("Team-Pack".into(), "1.0.0".into())]);
         assert_eq!(mended[0].versions[0].dependencies, ["denikson-BepInExPack_Valheim-5.4.2202", "Team-Library-1.2.0", "Team-Library-1.2.0"]);
-        let gaps = Offered::new(&packages, &[]).gaps(packages[1].versions[0].dependencies.iter());
+        let gaps = Offered::new(&packages, &[]).gaps(packages[1].versions[0].dependencies.iter().map(|d| &**d));
         assert_eq!(gaps.replaced, [Replaced { full_name: "Team-Library".into(), wanted: "1.0.0".into(), version: "1.2.0".into() }]);
         assert_eq!(gaps.missing, ["Team-Library 3.0.0", "sinai-dev-UnityExplorer 4.8.2"]);
         // What is installed already is not replaced, and a mod added by hand counts.
         let mut mine = [installed(Some(CatalogSource::Thunderstore)), installed(None)];
         (mine[0].full_name, mine[0].version) = ("Team-Library".into(), "3.0.0".into());
         (mine[1].full_name, mine[1].version) = ("sinai-dev-UnityExplorer".into(), "0.0.0".into());
-        assert_eq!(Offered::new(&packages, &mine).gaps(packages[1].versions[0].dependencies.iter()), Gaps::default());
+        assert_eq!(Offered::new(&packages, &mine).gaps(packages[1].versions[0].dependencies.iter().map(|d| &**d)), Gaps::default());
     }
     #[test]
     fn legacy_profiles_pin_to_old_catalog_without_relabeling_manual_mods() {
