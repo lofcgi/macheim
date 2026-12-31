@@ -1,7 +1,7 @@
 #!/bin/bash
 # Draws every app icon from src-tauri/icons/source. Run it after changing an SVG there.
-# icon.svg follows the macOS icon grid. icon-small.svg is for 16 and 32 pixels, with a wider letter
-# on whole pixels.
+# icon.svg follows the macOS icon grid. icon-32.svg and icon-16.svg are drawn for those sizes on whole
+# pixels, so the horns and the face stay apart.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 icons=src-tauri/icons
@@ -10,7 +10,8 @@ trap 'rm -rf "$work"' EXIT
 
 npx tauri icon "$icons/source/icon.svg" -o "$work/all" >/dev/null
 npx tauri icon "$icons/source/icon.svg" -o "$work/large" -p 64 -p 128 -p 256 -p 512 -p 1024 >/dev/null
-npx tauri icon "$icons/source/icon-small.svg" -o "$work/small" -p 16 -p 32 >/dev/null
+npx tauri icon "$icons/source/icon-32.svg" -o "$work/small" -p 32 >/dev/null
+npx tauri icon "$icons/source/icon-16.svg" -o "$work/small" -p 16 >/dev/null
 
 set="$work/icon.iconset"
 mkdir "$set"
