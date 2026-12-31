@@ -5,7 +5,7 @@ There was no 1.5.0. Its changes are part of this release.
 ## New
 
 - **New look**, the same as on the website, and a new icon: a goat that carries your packs. Mods are rows now, so about 20 fit in the window instead of 4. All side panels work with the keyboard and close with Escape.
-- **Play Modded starts the game without Rosetta** on Apple Silicon. Up to 1.4.4 it used Rosetta. On an M4 Pro with 28 mods, starting the game took 36% less time than with Rosetta, and the frame rate was 19 to 51% higher. The smaller button, **Play Modded (Rosetta)**, is for mods with Intel-only code. With a BepInExPack older than 5.4.2360 or a game without an Apple Silicon version, Play Modded goes through Rosetta as before. `macheim-cli play` decides the same way, and `--rosetta` forces Rosetta.
+- **Play Modded starts the game without Rosetta** on Apple Silicon. Up to 1.4.4 it used Rosetta. On an M4 Pro with 28 mods, starting the game took 36% less time than with Rosetta, and the frame rate was 19 to 51% higher. The smaller button, **Play Modded (Rosetta)**, is for mods with Intel-only code. The game starts without Rosetta even with such a mod, but the mod fails without a message, so Macheim names these mods above that button. With a BepInExPack older than 5.4.2360 or a game without an Apple Silicon version, Play Modded goes through Rosetta as before. `macheim-cli play` decides the same way, and `--rosetta` forces Rosetta.
 - **Share a profile** (#36, tavurth). **Profiles → Share** saves a `.r2z` file with the mod list, the exact versions, which mods are off or kept, each mod's catalog and the settings files the user ticks. It can also make a **code**, which uploads the same things to Thunderstore after a warning. **Profiles → Import** reads files and codes from Macheim, r2modman, Thunderstore Mod Manager and Gale, shows the list first and makes a new profile.
   - Mods are never in the file. Import downloads the exact versions of the list and changes nothing else: not the active profile, and not the game folder.
   - Mods that neither catalog offers, and mods installed by hand, are named.
@@ -22,6 +22,8 @@ There was no 1.5.0. Its changes are part of this release.
 - **Packs that could not be installed.** Many packs name versions that Thunderstore or Hexium took down. Macheim now takes the next newer version that is offered. When there is none, it names the mods and asks whether to go on without them. Before, about 1,800 of the 19,000 listed packages stopped with an error.
 - **Settings and patchers of some mods were never used.** Files inside a `BepInEx/` folder of the package were copied next to the mod, where nothing reads them. Among 2,200 of the most downloaded packages this affected the settings of 42 packs and the patchers of 8 mods. **To get them, remove such a mod or pack and install it again.** Settings that exist are never overwritten.
 - **Patchers stayed behind** when their mod was turned off or removed. They belong to their mod now.
+- **Macheim didn't open after some mods had run.** A few mods make folders with a Windows path as their name, for example one in the Midgard pack. After that Macheim said "Valheim Not Found" at every start. 1.4.4 has the same fault.
+- **Files added during an install were lost.** A mod or setting that was put into the game folder by hand while Macheim downloaded mods was gone after the install.
 - **Newest, Top Rated and A-Z** didn't change the order in Browse Mods.
 - **Install on a modpack** opened its details as well. It only installs now.
 - Packages with a manifest saved as UTF-16 ("JSON error"), and versions such as `1.0.0-beta.1`, can be installed. Betas are only offered to those who already use one.
@@ -29,33 +31,39 @@ There was no 1.5.0. Its changes are part of this release.
 - **Less memory.** 256 MB instead of 650 MB for the app itself after the start, and at most 670 MB instead of 1.2 to 1.5 GB while the list is refreshed.
 - **Less waiting.** The saved mod list shows at once after the start, Modpacks opens in 25 instead of 330 ms, four mods are downloaded at a time, and a lost connection is tried again.
 
-## QA — 2026-12-31
+## QA — 2026-12-31 and 2027-01-01
 
 Automatic tests, on an Apple Silicon Mac:
 
-- `cargo test --lib`: 114 passed, 6 ignored (live-network tests, run separately and passed). `cargo test --test cli`: 18 passed, with the real program against a stand-in server and game folder. `npm test`: 61 passed. `npm run build` and `npm run verify:release` pass.
+- `cargo test --lib`: 117 passed, 6 ignored (live-network tests, run separately and passed). `cargo test --test cli`: 18 passed, with the real program against a stand-in server and game folder. `npm test`: 62 passed. `npm run build` and `npm run verify:release` pass.
 - **Mods installed by hand** (#1): files in nine different shapes stay byte for byte the same through start, install, update, turning off and on, undo, remove, export, import, copy, switch and delete.
 
-With the live catalogs and separate home folders, while the parts were built:
+With the live catalogs and separate home folders:
 
 - **Install plans** for all 15,848 Thunderstore and 3,189 Hexium packages: none is refused any more. 994 ask to go on without a mod that nobody offers for Valheim.
 - **A 94-mod pack** (1.9 GB) that was reported as not installable was installed in 3:37.
 - **A real profile** with 47 catalog mods, one mod installed by hand and 781 settings files was shared and imported. All versions, every mod file and the 656 shared settings files were identical, and the original was unchanged.
 - **The app and the tool at the same time**: 2,040 changes by the app and 182 by the tool on the same profiles in 25 seconds, and nothing was lost or mixed up.
 - **A blocked server**, imitated with a proxy that refused, cut, garbled or delayed the answers: a clear message within 15 seconds and no change to the profile. After choosing another server, the list and a mod were downloaded.
+- **A real profile code**: a made-up profile with 4 mods from both catalogs, one turned off and one kept, was uploaded to Thunderstore once and imported by its code. Mods, versions, on and off, kept versions, catalogs and all 24 files were identical. r2modman's code read the same code from Thunderstore, with the same mods, versions and settings.
 - **r2modman 3.2.23**: its own code read a file from Macheim and wrote one that Macheim imported, with the same mods, versions and settings. **Gale**: its own types read Macheim's file, and Macheim imported a file written by them.
 - **Play Modded** in the built app and `macheim-cli play`, with a stand-in for the game: they started its Apple Silicon version with BepInEx's loader. With a loader or a game without an Apple Silicon version they chose Rosetta, which this Mac doesn't have, and said so. After **Update BepInEx** they started without Rosetta again.
 - **The new screens** in the built app, clicked through by a script: first setup, installing, turning off, keeping, changing and removing mods, installing a file and a pack, editing settings, sharing, importing, switching and restoring profiles, Settings. They were also checked with the keyboard only, with reduced motion and in the smallest window.
+- **Intel-only code**: of the newest versions of 2,190 much-downloaded packages, none has a Mac library without an Apple Silicon version.
 
-In the game (macOS 26, M4 Pro, a copy of the Steam game, a new world):
+In the game (macOS 26, M4 Pro, a copy of the Steam game, separate saves):
 
+- **From 1.4.4 to 1.6.0** with the button in the app: with 1.4.4, BepInEx, two profiles with mods in older versions, one mod turned off, changed settings and another download server were set up. After the update all of that was the same, and the game started with the same mods. Of 3,981 files only the profile's own list was written again. 1.4.4 can still open the profiles that 1.6.0 wrote, but it forgets which versions are kept.
+- **Both buttons** reached the main menu with the mods loaded: **Play Modded** as an Apple Silicon program, **Play Modded (Rosetta)** as an Intel one. `macheim-cli play` did too.
+- **Midgard**, a pack of about 270 mods, was installed with the app and reached the main menu without Rosetta, with 292 plugins loaded.
+- **Mods with Intel-only code**: a test mod with an Intel-only library failed without Rosetta and worked with it. Mods whose DLL is marked as x64, such as two in Midgard, load both ways.
 - **31 popular mods with new items and buildings** were installed with the tool and loaded without errors, along with patchers in folders of their mods.
 - Without ShaderHelperForMac, 172 of their 4,730 objects had a material that a Mac can't draw, in 27 kinds. With version 4.0.17, 26 kinds were gone. 87 objects still had a part with no usable shader in the mod's own files.
 - All but 2 of 3,182 item and building icons were fine, with and without ShaderHelperForMac.
 
 ## Known limitations
 
-- A profile code was only made with a stand-in server. No code made by another app was imported either.
+- No profile code made by another app was imported.
 - r2modman and Gale were not run as complete apps. r2modman doesn't know Hexium, so it can't download mods that are only there, and it can't write down versions such as `1.0.0-beta.1`.
 - A real security program was not tested, and neither was a block page that replaces a file on an encrypted connection.
 - A real Mac App Store copy of Valheim and an Intel Mac were not tested.
