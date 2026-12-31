@@ -321,12 +321,17 @@ fn mods_installed_by_hand_survive_everything() {
     }
     kept("profiles/Copy/", "copying the profile");
     for other in ["Friends", "Copy"] {
+        // Added while no Macheim looked.
+        let late = format!("BepInEx/plugins/Late{other}.dll");
+        std::fs::write(mac.game().join(&late), "MZ late").unwrap();
         mac.ok(&format!("profile switch {other} --yes"));
+        assert!(!mac.everything().contains_key(&format!("game/{late}")), "mods of one profile must not reach another");
         kept("profiles/Default/", "switching away");
         assert_eq!(mac.everything().contains_key("game/BepInEx/plugins/Loose.dll"), other == "Copy");
         mac.ok("install Team-Both --source hexium --yes");
         mac.ok("profile switch Default --yes");
         kept("game/", "switching back");
+        assert_eq!(mac.everything()[&format!("game/{late}")], "MZ late");
         mac.ok(&format!("profile delete {other} --yes"));
         kept("game/", "deleting another profile");
     }
