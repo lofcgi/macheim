@@ -20,6 +20,7 @@ import { ShaderHelperBanner } from "../compatibility/ShaderHelper";
 import {
   getInstalledMods,
   toggleMod,
+  setKeepVersion,
   uninstallMod,
   syncMods,
   listUnmanagedMods,
@@ -129,6 +130,18 @@ export default function InstalledModList() {
       });
     } finally {
       setTogglingMod(null);
+    }
+  };
+
+  const handleKeepVersion = async (mod: InstalledMod) => {
+    const keep = !mod.keep_version;
+    try {
+      await setKeepVersion(mod.full_name, keep);
+      setInstalledMods(useModStore.getState().installedMods.map((m) => m.full_name === mod.full_name ? { ...m, keep_version: keep } : m));
+      // A list from an earlier check may still offer an update for it.
+      if (keep) setUpdates((current) => current.filter((u) => u.full_name !== mod.full_name));
+    } catch (err) {
+      addToast({ type: "error", message: `Failed to change ${mod.name}: ${err}` });
     }
   };
 
@@ -306,6 +319,11 @@ export default function InstalledModList() {
                 <span className="text-xs text-[var(--color-text-muted)] font-mono shrink-0">
                   v{mod.version}
                 </span>
+                {mod.keep_version && (
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-accent-primary)]/15 text-[var(--color-accent-primary)] font-medium">
+                    VERSION KEPT
+                  </span>
+                )}
                 {!mod.enabled && (
                   <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-text-muted)]/15 text-[var(--color-text-muted)] font-medium">
                     DISABLED
@@ -320,6 +338,7 @@ export default function InstalledModList() {
             {/* Toggle */}
             {updates.filter(u => u.full_name === mod.full_name).map(u => <button key={u.full_name} onClick={() => void applyUpdate(u)} disabled={updating !== null} className="text-xs underline disabled:opacity-40">{updating === u.full_name ? "Updating..." : `Update to ${u.latest_version}`}</button>)}
             {mod.source && mod.full_name !== "denikson-BepInExPack_Valheim" && <button onClick={() => void openVersions(mod)} disabled={openingVersions !== null} className="text-xs underline disabled:opacity-40">{openingVersions === mod.full_name ? "Loading versions..." : "Change version"}</button>}
+            {mod.source && mod.full_name !== "denikson-BepInExPack_Valheim" && <button onClick={() => void handleKeepVersion(mod)} disabled={updating !== null} title={mod.keep_version ? "Offer updates for this mod again" : "Leave this mod out of update checks and Update all"} className="text-xs underline disabled:opacity-40">{mod.keep_version ? "Allow updates" : "Keep version"}</button>}
             <button
               onClick={() => handleToggle(mod.full_name, mod.enabled)}
               disabled={togglingMod === mod.full_name}

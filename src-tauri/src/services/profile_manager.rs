@@ -283,6 +283,7 @@ fn register_manual_mods(profile: &mut Profile, bepinex: &Path) -> AppResult<Vec<
                 dependencies: vec![],
                 installed_at: chrono::Utc::now().to_rfc3339(),
                 icon: String::new(),
+                keep_version: false,
             });
             tracked.insert(name.clone());
             added.push(name);
@@ -308,6 +309,17 @@ pub fn update_mod_enabled(name: &str, full_name: &str, enabled: bool) -> AppResu
     if let Some(m) = p.mods.iter_mut().find(|m| m.full_name == full_name) {
         m.enabled = enabled;
     }
+    p.touch();
+    save_profile(&p)
+}
+pub fn set_keep_version(name: &str, full_name: &str, keep: bool) -> AppResult<()> {
+    let mut p = load_profile(name)?;
+    let m = p
+        .mods
+        .iter_mut()
+        .find(|m| m.full_name == full_name)
+        .ok_or_else(|| AppError::Mod(format!("{full_name} is not in this profile")))?;
+    m.keep_version = keep;
     p.touch();
     save_profile(&p)
 }
@@ -480,6 +492,7 @@ mod tests {
             dependencies: vec!["Team-Lib-1.0.0".into()],
             installed_at: "2026-10-01T00:00:00Z".into(),
             icon: "https://example.invalid/icon.png".into(),
+            keep_version: false,
         };
         let mut default = Profile::new("Default".into(), "".into());
         default.mods = vec![tracked("Team-Known", "1.2.0"), tracked("Team-Disputed", "1.0.0"), tracked("Team-Off", "3.1.0")];

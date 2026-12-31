@@ -51,6 +51,7 @@ export interface InstalledMod {
   icon: string;
   dependencies: string[];
   installed_at: string;
+  keep_version?: boolean;
 }
 
 export interface Profile {

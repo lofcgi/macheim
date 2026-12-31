@@ -79,6 +79,10 @@ export async function toggleMod(fullName: string, enable: boolean): Promise<void
   return invoke("toggle_mod", { fullName, enable });
 }
 
+export async function setKeepVersion(fullName: string, keep: boolean): Promise<void> {
+  return invoke("set_keep_version", { fullName, keep });
+}
+
 export async function getInstalledMods(): Promise<InstalledMod[]> {
   return invoke<InstalledMod[]>("get_installed_mods");
 }

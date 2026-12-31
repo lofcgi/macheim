@@ -115,6 +115,7 @@ pub fn run() {
             commands::mods::install_mod,
             commands::mods::uninstall_mod,
             commands::mods::toggle_mod,
+            commands::mods::set_keep_version,
             commands::mods::get_installed_mods,
             commands::mods::install_modpack,
             commands::mods::sync_mods,

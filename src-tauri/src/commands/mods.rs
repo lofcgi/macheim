@@ -97,6 +97,23 @@ pub async fn toggle_mod(
     Ok(result)
 }
 
+/// Keep a mod at its installed version: update checks and Update all leave it out.
+#[tauri::command]
+pub async fn set_keep_version(
+    full_name: String,
+    keep: bool,
+    state: tauri::State<'_, Mutex<AppState>>,
+) -> AppResult<()> {
+    info!("Command: set_keep_version({full_name}, keep={keep})");
+    let _operation = crate::lock_operation(&state)?;
+    let active_profile = state
+        .lock()
+        .map_err(|e| AppError::Mod(format!("Failed to lock state: {}", e)))?
+        .active_profile
+        .clone();
+    profile_manager::set_keep_version(&active_profile, &full_name, keep)
+}
+
 /// Get list of installed mods for the active profile.
 #[tauri::command]
 pub async fn get_installed_mods(

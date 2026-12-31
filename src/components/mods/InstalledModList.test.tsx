@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { confirm } from "@tauri-apps/plugin-dialog";
-import { getInstalledMods, listUnmanagedMods, syncMods, checkModUpdates, updateMods, fetchPackages } from "../../lib/tauri";
+import { getInstalledMods, listUnmanagedMods, setKeepVersion, syncMods, checkModUpdates, updateMods, fetchPackages } from "../../lib/tauri";
 import { useModStore } from "../../store/modStore";
 import InstalledModList from "./InstalledModList";
-vi.mock("../../lib/tauri", () => ({ getInstalledMods: vi.fn(), listUnmanagedMods: vi.fn(), syncMods: vi.fn(), toggleMod: vi.fn(), uninstallMod: vi.fn(), checkModUpdates: vi.fn(), changeModVersion: vi.fn(), updateMods: vi.fn(), fetchPackages: vi.fn(), installMod: vi.fn(), nativeLaunchAvailable: vi.fn(async () => false) }));
+vi.mock("../../lib/tauri", () => ({ getInstalledMods: vi.fn(), listUnmanagedMods: vi.fn(), syncMods: vi.fn(), toggleMod: vi.fn(), setKeepVersion: vi.fn(), uninstallMod: vi.fn(), checkModUpdates: vi.fn(), changeModVersion: vi.fn(), updateMods: vi.fn(), fetchPackages: vi.fn(), installMod: vi.fn(), nativeLaunchAvailable: vi.fn(async () => false) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ confirm: vi.fn() }));
 const mod = { full_name: "Therzie-Wizardry", author: "Therzie", name: "Wizardry", version: "1.1.8", enabled: true, description: "", icon: "", dependencies: [], installed_at: "" };
 beforeEach(() => {
@@ -62,4 +62,19 @@ test("opens the version picker from the installed mod's own catalog", async () =
   fireEvent.click(screen.getByRole("button", { name: "Change version" }));
   await waitFor(() => expect(useModStore.getState().selectedPackage?.source).toBe("hexium"));
   expect(fetchPackages).toHaveBeenCalledTimes(1);
+});
+test("keeping a version drops its offered update and can be undone", async () => {
+  vi.mocked(getInstalledMods).mockResolvedValue([{ ...mod, source: "thunderstore" }]);
+  vi.mocked(checkModUpdates).mockResolvedValue([{ full_name: mod.full_name, name: mod.name, current_version: "1.1.8", latest_version: "1.1.9" }]);
+  render(<InstalledModList />); await screen.findByText("Wizardry");
+  fireEvent.click(screen.getByText("Check updates"));
+  await screen.findByText("Update all (1)");
+  fireEvent.click(screen.getByRole("button", { name: "Keep version" }));
+  await screen.findByText("VERSION KEPT");
+  expect(setKeepVersion).toHaveBeenCalledWith(mod.full_name, true);
+  expect(screen.queryByText(/Update all/)).toBeNull();
+  expect(screen.queryByText("Update to 1.1.9")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Allow updates" }));
+  await waitFor(() => expect(setKeepVersion).toHaveBeenLastCalledWith(mod.full_name, false));
+  expect(screen.queryByText("VERSION KEPT")).toBeNull();
 });

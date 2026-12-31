@@ -95,16 +95,44 @@ where
             .find(|v| v.version_number == dep.version)
             .ok_or_else(|| AppError::Mod(format!("Missing version {}", dep.version)))?;
         let bytes = download(v.download_url.clone()).await?;
-        let enabled = profile
-            .mods
-            .iter()
-            .find(|m| m.full_name == dep.full_name)
-            .is_none_or(|m| m.enabled);
-        let result = stage_package(p, v, &bytes, stage.path(), enabled)?;
+        let previous = profile.mods.iter().find(|m| m.full_name == dep.full_name);
+        let enabled = previous.is_none_or(|m| m.enabled);
+        let mut result = stage_package(p, v, &bytes, stage.path(), enabled)?;
+        result.keep_version = previous.is_some_and(|m| m.keep_version);
         staged_profile.mods.retain(|m| m.full_name != dep.full_name);
         staged_profile.mods.push(result);
     }
     Ok((staged_profile, stage))
+}
+
+/// Newer catalog versions, without the mods whose version the user keeps (#22).
+fn available_updates(
+    mods: &[InstalledMod],
+    packages: &[crate::models::ThunderstorePackage],
+) -> Vec<ModUpdate> {
+    mods.iter()
+        .filter_map(|m| {
+            if m.keep_version
+                || m.version == "0.0.0"
+                || m.full_name == "denikson-BepInExPack_Valheim"
+            {
+                return None;
+            }
+            let p = thunderstore_client::find_package(packages, &m.full_name)?;
+            if p.is_deprecated {
+                return None;
+            }
+            let latest = p.versions.first()?;
+            let current = semver::Version::parse(&m.version).ok()?;
+            let next = semver::Version::parse(&latest.version_number).ok()?;
+            (next > current).then(|| ModUpdate {
+                full_name: m.full_name.clone(),
+                name: m.name.clone(),
+                current_version: m.version.clone(),
+                latest_version: latest.version_number.clone(),
+            })
+        })
+        .collect()
 }
 
 #[tauri::command]
@@ -120,28 +148,7 @@ pub async fn check_mod_updates(
     let profile = profile_manager::load_profile(&name)?;
     let all_packages = thunderstore_client::fetch_all_catalogs(true).await?;
     let packages = crate::services::catalog_selection::select_catalog(&all_packages, &profile.mods, None);
-    let updates = profile
-        .mods
-        .iter()
-        .filter_map(|m| {
-            if m.version == "0.0.0" || m.full_name == "denikson-BepInExPack_Valheim" {
-                return None;
-            }
-            let p = thunderstore_client::find_package(&packages, &m.full_name)?;
-            if p.is_deprecated {
-                return None;
-            }
-            let latest = p.versions.first()?;
-            let current = semver::Version::parse(&m.version).ok()?;
-            let next = semver::Version::parse(&latest.version_number).ok()?;
-            (next > current).then(|| ModUpdate {
-                full_name: m.full_name.clone(),
-                name: m.name.clone(),
-                current_version: m.version.clone(),
-                latest_version: latest.version_number.clone(),
-            })
-        })
-        .collect();
+    let updates = available_updates(&profile.mods, &packages);
     state
         .lock()
         .map_err(|e| AppError::Mod(e.to_string()))?
@@ -390,6 +397,25 @@ mod tests {
         )
         .is_err());
         assert_eq!(std::fs::read(folder.join("old.dll")).unwrap(), b"original");
+    }
+    #[tokio::test]
+    async fn a_kept_version_is_not_offered_and_survives_an_explicit_version_change() {
+        let mut p = package();
+        let mut old = p.versions[0].clone();
+        old.version_number = "1.0.0".into();
+        p.versions.push(old);
+        let packages = [p];
+        let mut profile = crate::models::Profile::new("Test".into(), "".into());
+        profile.mods = vec![serde_json::from_value(serde_json::json!({"source":"thunderstore","full_name":"Team-Mod","author":"Team","name":"Mod","version":"1.0.0","description":"","enabled":true,"dependencies":[],"installed_at":""})).unwrap()];
+        let offered = available_updates(&profile.mods, &packages);
+        assert_eq!((offered.len(), offered[0].latest_version.as_str()), (1, "2.0.0"));
+        profile.mods[0].keep_version = true;
+        assert!(available_updates(&profile.mods, &packages).is_empty());
+
+        let root = tempfile::tempdir().unwrap();
+        let plan = dependency_resolver::resolve_plan(&[("Team-Mod".into(), "2.0.0".into())], &packages, &profile.mods).unwrap();
+        let (next, _stage) = stage_plan(&profile, root.path(), &packages, plan, |_| async { Ok(archive("Mod")) }).await.unwrap();
+        assert_eq!((next.mods[0].version.as_str(), next.mods[0].keep_version), ("2.0.0", true));
     }
     #[test]
     fn staged_update_preserves_config_disabled_state_and_unrelated_mods() {

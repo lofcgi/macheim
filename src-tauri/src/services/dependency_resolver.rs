@@ -238,6 +238,7 @@ mod tests {
             description: String::new(),
             icon: String::new(),
             installed_at: String::new(),
+            keep_version: false,
         }
     }
     #[test]
