@@ -23,7 +23,7 @@
 
 Automatic tests, on an Apple Silicon Mac:
 
-- `cargo test --lib`: 113 passed, 6 ignored (live-network tests, run separately). `cargo test --test cli`: 18 passed, with the real program against a stand-in server and game folder. `npm test`: 51 passed. `npm run build` and `npm run verify:release` pass.
+- `cargo test --lib`: 113 passed, 6 ignored (live-network tests, run separately and passed). `cargo test --test cli`: 18 passed, with the real program against a stand-in server and game folder. `npm test`: 51 passed. `npm run build` and `npm run verify:release` pass.
 - **Mods installed by hand** (#1): files in nine different shapes stay byte for byte the same through start, install, update, turning off and on, undo, remove, export, import, copy, switch and delete.
 
 With the live catalogs and separate home folders:
