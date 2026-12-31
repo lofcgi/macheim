@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useAppStore } from "../../store/appStore";
 import { useLaunchStore } from "../../store/launchStore";
+import { useModStore } from "../../store/modStore";
 import type { Page } from "../../lib/types";
 import { launchModded, launchVanilla } from "../../lib/tauri";
 import ProfileSelector from "../profiles/ProfileSelector";
@@ -38,11 +39,12 @@ export default function Sidebar() {
   const setCurrentPage = useAppStore((s) => s.setCurrentPage);
   const addToast = useAppStore((s) => s.addToast);
   const gameStatus = useAppStore((s) => s.gameStatus);
-  const { appleSilicon, withoutRosetta, refresh } = useLaunchStore();
+  const installedMods = useModStore((s) => s.installedMods);
+  const { appleSilicon, withoutRosetta, needRosetta, refresh } = useLaunchStore();
   const [launches, setLaunches] = useState(0); // each start sends the goat across once
 
   // BepInEx can also be updated by macheim-cli meanwhile, so look again on every page.
-  useEffect(() => { void refresh(); }, [refresh, currentPage, gameStatus]);
+  useEffect(() => { void refresh(); }, [refresh, currentPage, gameStatus, installedMods]);
 
   /** Without an argument the game runs without Rosetta where that works. */
   const handleLaunchModded = async (native?: boolean) => {
@@ -105,6 +107,11 @@ export default function Sidebar() {
           <Play size={16} fill="currentColor" />
           Play Modded
         </button>
+        {needRosetta.length > 0 && (
+          <p className="px-1 pt-0.5 text-xs leading-snug break-words text-[var(--color-warning)]" title={needRosetta.join(", ")}>
+            {needRosetta.length === 1 ? needRosetta[0] : `${needRosetta.length} mods`} can't work without Rosetta. Use this button for {needRosetta.length === 1 ? "it" : "them"}:
+          </p>
+        )}
         {appleSilicon && (
           <button
             onClick={() => void handleLaunchModded(!withoutRosetta)}

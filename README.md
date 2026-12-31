@@ -245,7 +245,7 @@ Try [ShaderHelperForMac](#mac-compatibility) first. It fixes many mods, but not 
 
 ### Rosetta
 
-On Apple Silicon, **Play Modded** runs the Apple Silicon version of the game, without Rosetta. The smaller button below it, **Play Modded (Rosetta)**, runs the slower Intel version. Use it for mods that include Intel-only native code. You can switch between them at any time.
+On Apple Silicon, **Play Modded** runs the Apple Silicon version of the game, without Rosetta. The smaller button below it, **Play Modded (Rosetta)**, runs the slower Intel version. Use it for mods that include Intel-only native code. Without Rosetta the game starts with such a mod, but the mod fails and only the log says so, so Macheim names these mods above the button. You can switch between them at any time.
 
 Running without Rosetta needs BepInExPack 5.4.2360 or newer. With an older one, **Play Modded** goes through Rosetta, and the smaller button is **Play Modded (no Rosetta)**. Click **Settings → BepInEx → Update BepInEx** to change that.
 

@@ -195,6 +195,7 @@ pub fn run() {
             commands::launch::launch_vanilla,
             commands::launch::native_launch_available,
             commands::launch::native_launch_ready,
+            commands::launch::mods_that_need_rosetta,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

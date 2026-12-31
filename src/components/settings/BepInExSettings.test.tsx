@@ -4,7 +4,7 @@ import { getBepinexStatus, installBepinex, nativeLaunchAvailable, nativeLaunchRe
 import BepInExSettings from "./BepInExSettings";
 import { useLaunchStore } from "../../store/launchStore";
 
-vi.mock("../../lib/tauri", () => ({ getBepinexStatus: vi.fn(), installBepinex: vi.fn(async () => undefined), nativeLaunchAvailable: vi.fn(async () => true), nativeLaunchReady: vi.fn() }));
+vi.mock("../../lib/tauri", () => ({ getBepinexStatus: vi.fn(), installBepinex: vi.fn(async () => undefined), nativeLaunchAvailable: vi.fn(async () => true), nativeLaunchReady: vi.fn(), modsThatNeedRosetta: vi.fn(async () => []) }));
 afterEach(() => { cleanup(); useLaunchStore.setState({ appleSilicon: false, withoutRosetta: false }); });
 
 const status = (native_ready: boolean) => ({ installed: true, version: "5.4", doorstop_found: true, config_patched: true, native_ready });

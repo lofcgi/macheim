@@ -4,21 +4,24 @@ import { invoke } from "@tauri-apps/api/core";
 import Sidebar from "./Sidebar";
 import { useAppStore } from "../../store/appStore";
 import { useLaunchStore } from "../../store/launchStore";
+import { useModStore } from "../../store/modStore";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("../profiles/ProfileSelector", () => ({ default: () => null }));
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
-  useLaunchStore.setState({ appleSilicon: false, withoutRosetta: false });
+  useLaunchStore.setState({ appleSilicon: false, withoutRosetta: false, needRosetta: [] });
+  useModStore.setState({ installedMods: [] });
   useAppStore.setState({ currentPage: "browse", toasts: [] });
 });
 
 /** The Mac, and whether its game and BepInEx can run without Rosetta. */
-const mac = (appleSilicon: boolean, ready: boolean) =>
+const mac = (appleSilicon: boolean, ready: boolean, needRosetta: string[] = []) =>
   vi.mocked(invoke).mockImplementation(((command: string, args?: { native?: boolean | null }) => Promise.resolve(
     command === "native_launch_available" ? appleSilicon
     : command === "native_launch_ready" ? ready
+    : command === "mods_that_need_rosetta" ? needRosetta
     : command === "launch_modded" ? args?.native ?? ready
     : undefined)) as typeof invoke);
 const playButtons = () => screen.getAllByRole("button", { name: /^Play / }).map((b) => b.textContent);
@@ -71,4 +74,17 @@ test("the order follows a BepInEx that was updated outside the app", async () =>
   act(() => useAppStore.getState().setCurrentPage("installed"));
   await screen.findByRole("button", { name: "Play Modded (Rosetta)" });
   expect(playButtons()).toEqual(["Play Modded", "Play Modded (Rosetta)", "Play Vanilla"]);
+});
+
+test("mods with Intel-only code are named above the Rosetta button until they are gone", async () => {
+  mac(true, true, ["Team-Intel"]);
+  render(<Sidebar />);
+  const note = await screen.findByText("Team-Intel can't work without Rosetta. Use this button for it:");
+  expect(note.nextElementSibling?.textContent).toBe("Play Modded (Rosetta)");
+  mac(true, true, ["Team-Intel", "Team-Other"]);
+  act(() => useAppStore.getState().setCurrentPage("profiles"));
+  expect((await screen.findByText("2 mods can't work without Rosetta. Use this button for them:")).title).toBe("Team-Intel, Team-Other");
+  mac(true, true);
+  act(() => useModStore.getState().setInstalledMods([])); // as after turning them off
+  await waitFor(() => expect(screen.queryByText(/can't work without Rosetta/)).toBeNull());
 });

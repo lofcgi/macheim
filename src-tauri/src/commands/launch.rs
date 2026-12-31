@@ -50,6 +50,20 @@ pub async fn native_launch_ready(state: tauri::State<'_, Mutex<AppState>>) -> Ap
     Ok(game_path.is_some_and(|app| launcher::native_ready(&app, &game_detector::get_valheim_root(&app))))
 }
 
+/// Mods that fail without Rosetta, if Play Modded leaves Rosetta out.
+#[tauri::command]
+pub async fn mods_that_need_rosetta(state: tauri::State<'_, Mutex<AppState>>) -> AppResult<Vec<String>> {
+    let game_path = state
+        .lock()
+        .map_err(|e| AppError::GameNotFound(format!("Failed to lock state: {}", e)))?
+        .game_path
+        .clone();
+    Ok(game_path.map_or_else(Vec::new, |app| {
+        let root = game_detector::get_valheim_root(&app);
+        if launcher::native_ready(&app, &root) { launcher::intel_only_mods(&root) } else { vec![] }
+    }))
+}
+
 /// Launch Valheim vanilla (via Steam, no mods).
 #[tauri::command]
 pub async fn launch_vanilla(state: tauri::State<'_, Mutex<AppState>>) -> AppResult<()> {

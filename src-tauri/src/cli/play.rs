@@ -72,10 +72,14 @@ pub fn play(context: &Context, rosetta: bool, vanilla: bool) -> Result<Reply, Fa
         (true, false) => ", through Rosetta",
         _ => "",
     };
+    let intel_only = if native { launcher::intel_only_mods(&game.root) } else { vec![] };
     Ok(Reply::new(
         json!({"started": true, "mods": true, "profile": target.profile.name, "without_rosetta": native}),
         format!("Valheim is starting with profile {}{how}. A Terminal window opens too: closing it quits the game.", target.profile.name),
-    ).next(format!("When the main menu is there: {}", context.command("logs"))))
+    ).warn((!intel_only.is_empty()).then(|| format!(
+        "Intel-only code, which doesn't work without Rosetta, is in: {}. To use it, quit the game and start it with `{}`.",
+        intel_only.join(", "), context.command("play --rosetta"),
+    ))).next(format!("When the main menu is there: {}", context.command("logs"))))
 }
 
 pub async fn setup(context: &Context, update: bool) -> Result<Reply, Failure> {

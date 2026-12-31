@@ -261,6 +261,11 @@ export async function nativeLaunchReady(): Promise<boolean> {
   return invoke<boolean>("native_launch_ready");
 }
 
+/** Mods with Intel-only code. Empty when Play Modded uses Rosetta anyway. */
+export async function modsThatNeedRosetta(): Promise<string[]> {
+  return invoke<string[]>("mods_that_need_rosetta");
+}
+
 export async function launchVanilla(): Promise<void> {
   return invoke("launch_vanilla");
 }
