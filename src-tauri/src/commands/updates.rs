@@ -319,7 +319,7 @@ pub(crate) fn plan_versions(
     let needed = steps.iter().filter_map(|step| {
         packages.iter().filter(|p| p.full_name == step.full_name && p.source == step.source)
             .flat_map(|p| &p.versions).find(|v| v.version_number == step.version)
-    }).flat_map(|v| &v.dependencies).chain(files.iter().flat_map(|f| &f.dependencies));
+    }).flat_map(|v| v.dependencies.iter().map(|d| &**d)).chain(files.iter().flat_map(|f| f.dependencies.iter().map(|d| &**d)));
     let gaps = Offered::new(&packages, &profile.mods).gaps(needed);
     Ok(Plan { packages, steps, gaps })
 }
@@ -407,7 +407,7 @@ mod tests {
                         Err(e) => e.to_string().split_whitespace().take(5).collect::<Vec<_>>().join(" ") + " " + &p.full_name,
                         Ok(steps) => {
                             let needed = steps.iter().filter_map(|s| packages.iter().filter(|p| p.full_name == s.full_name && p.source == s.source)
-                                .flat_map(|p| &p.versions).find(|v| v.version_number == s.version)).flat_map(|v| &v.dependencies);
+                                .flat_map(|p| &p.versions).find(|v| v.version_number == s.version)).flat_map(|v| v.dependencies.iter().map(|d| &**d));
                             let gaps = offered.gaps(needed);
                             if !gaps.missing.is_empty() { "asks to go on without a mod".into() } else if !gaps.replaced.is_empty() { "uses a newer version".into() } else { "as written".into() }
                         }

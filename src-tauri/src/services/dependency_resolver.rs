@@ -108,7 +108,7 @@ pub fn resolve_plan(
                     }),
                 )
             } else {
-                (existing.unwrap().dependencies.clone(), None)
+                (existing.unwrap().dependencies.iter().map(|d| d.as_str().into()).collect(), None)
             };
             for dependency in dependencies {
                 let parsed = ParsedDependency::parse(&dependency)

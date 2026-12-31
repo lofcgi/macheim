@@ -16,7 +16,7 @@ pub async fn install_mod(
     download_url: &str,
     description: &str,
     icon: &str,
-    dependencies: &[String],
+    dependencies: &[impl AsRef<str>],
     game_root: &Path,
 ) -> AppResult<InstalledMod> {
     let full_name = format!("{}-{}", author, name);
@@ -45,7 +45,7 @@ pub fn install_mod_from_bytes(
     version: &str,
     description: &str,
     icon: &str,
-    dependencies: &[String],
+    dependencies: &[impl AsRef<str>],
     zip_bytes: &[u8],
     game_root: &Path,
 ) -> AppResult<InstalledMod> {
@@ -75,7 +75,7 @@ pub fn install_mod_from_bytes(
         version: version.to_string(),
         description: description.to_string(),
         enabled: true,
-        dependencies: dependencies.to_vec(),
+        dependencies: dependencies.iter().map(|d| d.as_ref().to_owned()).collect(),
         installed_at: chrono::Utc::now().to_rfc3339(),
         icon: icon.to_string(),
         keep_version: false,
