@@ -47,7 +47,7 @@ pub fn status(context: &Context) -> Result<Reply, Failure> {
     Ok(reply)
 }
 
-pub fn play(context: &Context, native: bool, vanilla: bool) -> Result<Reply, Failure> {
+pub fn play(context: &Context, rosetta: bool, vanilla: bool) -> Result<Reply, Failure> {
     let game = context.game()?;
     if launcher::is_game_running()? {
         return Err(Failure::new("game_running", "Valheim is running already."));
@@ -66,10 +66,15 @@ pub fn play(context: &Context, native: bool, vanilla: bool) -> Result<Reply, Fai
     }
     let _lock = context.lock()?;
     compatibility::remove_retired_patch(&game.root);
-    launcher::launch_modded(&game.app, &game.root, native)?;
+    let native = launcher::launch_modded(&game.app, &game.root, rosetta.then_some(false))?;
+    let how = match (launcher::is_apple_silicon(), native) {
+        (true, true) => ", without Rosetta",
+        (true, false) => ", through Rosetta",
+        _ => "",
+    };
     Ok(Reply::new(
         json!({"started": true, "mods": true, "profile": target.profile.name, "without_rosetta": native}),
-        format!("Valheim is starting with profile {}. A Terminal window opens too: closing it quits the game.", target.profile.name),
+        format!("Valheim is starting with profile {}{how}. A Terminal window opens too: closing it quits the game.", target.profile.name),
     ).next(format!("When the main menu is there: {}", context.command("logs"))))
 }
 

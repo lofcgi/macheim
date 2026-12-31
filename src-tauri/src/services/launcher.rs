@@ -87,7 +87,11 @@ pub fn get_bundle_executable(app_path: &Path) -> AppResult<String> {
 /// Replicates the exact method used by the working "Valheim Modded.app":
 /// Opens Terminal.app and runs run_bepinex.sh there, creating a completely
 /// independent process outside the Tauri app's process tree.
-pub fn launch_modded(app_path: &Path, game_root: &Path, native: bool) -> AppResult<()> {
+///
+/// `native` asks for one way: true without Rosetta, false with it. None takes the faster one,
+/// without Rosetta, wherever it works. Returns whether the game runs without Rosetta.
+pub fn launch_modded(app_path: &Path, game_root: &Path, native: Option<bool>) -> AppResult<bool> {
+    let native = native.unwrap_or_else(|| native_ready(app_path, game_root));
     info!("Launching Valheim with BepInEx (native: {native})...");
     let app_store = super::game_detector::is_app_store_build(app_path);
     if app_store {
@@ -172,7 +176,18 @@ pub fn launch_modded(app_path: &Path, game_root: &Path, native: bool) -> AppResu
         .arg(&launcher_script)
         .spawn()
         .map_err(|e| AppError::GameNotFound(format!("Failed to launch game: {}", e)))?;
-    Ok(())
+    Ok(native)
+}
+
+/// Whether Valheim can run without Rosetta here. Play Modded starts it that way then.
+pub fn native_ready(app_path: &Path, game_root: &Path) -> bool {
+    is_apple_silicon() && files_run_natively(app_path, game_root)
+}
+
+fn files_run_natively(app_path: &Path, game_root: &Path) -> bool {
+    let arm64 = |file: Option<PathBuf>| file.is_some_and(|f| has_arm64_slice(&f).unwrap_or(false));
+    let executable = get_bundle_executable(app_path).ok().map(|name| app_path.join("Contents/MacOS").join(name));
+    arm64(find_doorstop(game_root)) && arm64(executable)
 }
 
 /// Install the working-directory patcher into the App Store build's mod folder.
@@ -193,8 +208,8 @@ fn prepare_app_store_launch(game_root: &Path) -> AppResult<()> {
     super::compatibility::atomic_write(&patcher, WORKING_DIRECTORY_DLL)
 }
 
-/// Play Modded runs Valheim's x86_64 slice, so on Apple Silicon it needs Rosetta. Without it
-/// the Terminal launcher only prints "Bad CPU type in executable".
+/// The x86_64 slice of Valheim needs Rosetta on Apple Silicon. Without it the Terminal
+/// launcher only prints "Bad CPU type in executable".
 fn check_rosetta(
     apple_silicon: bool,
     rosetta_runs: impl FnOnce() -> AppResult<bool>,
@@ -203,9 +218,10 @@ fn check_rosetta(
         return Ok(());
     }
     Err(AppError::Mod(
-        "Rosetta is not installed, and Play Modded needs it. Use Play Modded (no Rosetta) instead, \
-         or install Rosetta in Terminal with `softwareupdate --install-rosetta --agree-to-license` \
-         and press Play Modded again."
+        "Rosetta is not installed, and this way of starting Valheim needs it. Start it without \
+         Rosetta, which needs BepInExPack 5.4.2360 or newer (Update BepInEx in Settings), or \
+         install Rosetta in Terminal with `softwareupdate --install-rosetta --agree-to-license` \
+         and try again."
             .into(),
     ))
 }
@@ -215,7 +231,7 @@ fn check_rosetta(
 fn check_native(apple_silicon: bool, doorstop_arm64: bool, game_arm64: bool) -> AppResult<()> {
     if !apple_silicon {
         return Err(AppError::Mod(
-            "Native launch is for Apple Silicon Macs. Use Play Modded instead.".into(),
+            "Only Apple Silicon Macs can start Valheim without Rosetta. Use Play Modded instead.".into(),
         ));
     }
     if !doorstop_arm64 {
@@ -466,6 +482,32 @@ mod tests {
         assert!(check_native(false, true, true).unwrap_err().to_string().contains("Apple Silicon Macs"));
         assert!(check_native(true, false, true).unwrap_err().to_string().contains("Update BepInEx"));
         assert!(check_native(true, true, false).unwrap_err().to_string().contains("no Apple Silicon version"));
+    }
+
+    /// A game folder with only the files that decide how the game starts.
+    fn game(executable: &[u32], doorstop: Option<&[u32]>) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let contents = dir.path().join("valheim.app/Contents");
+        std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+        std::fs::write(contents.join("Info.plist"), "<plist version=\"1.0\"><dict><key>CFBundleExecutable</key><string>Valheim</string></dict></plist>").unwrap();
+        std::fs::write(contents.join("MacOS/Valheim"), fat_header(executable)).unwrap();
+        if let Some(cpu_types) = doorstop {
+            std::fs::write(dir.path().join("libdoorstop.dylib"), fat_header(cpu_types)).unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn play_modded_leaves_rosetta_out_only_when_the_game_and_bepinex_allow_it() {
+        const INTEL: u32 = 0x0100_0007;
+        const ARM64: u32 = 0x0100_000c;
+        let runs = |dir: &tempfile::TempDir| files_run_natively(&dir.path().join("valheim.app"), dir.path());
+        assert!(runs(&game(&[INTEL, ARM64], Some(&[INTEL, ARM64]))));
+        assert!(!runs(&game(&[INTEL, ARM64], Some(&[INTEL]))), "BepInEx from before 5.4.2360");
+        assert!(!runs(&game(&[INTEL], Some(&[INTEL, ARM64]))), "an Intel-only Valheim");
+        assert!(!runs(&game(&[INTEL, ARM64], None)), "no BepInEx");
+        let ready = game(&[INTEL, ARM64], Some(&[INTEL, ARM64]));
+        assert_eq!(native_ready(&ready.path().join("valheim.app"), ready.path()), is_apple_silicon(), "never on an Intel Mac");
     }
 
     fn fat_header(cpu_types: &[u32]) -> Vec<u8> {

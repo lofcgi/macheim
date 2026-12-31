@@ -12,8 +12,9 @@ import {
   Shield,
 } from "lucide-react";
 import { useAppStore } from "../../store/appStore";
+import { useLaunchStore } from "../../store/launchStore";
 import type { Page } from "../../lib/types";
-import { launchModded, launchVanilla, nativeLaunchAvailable } from "../../lib/tauri";
+import { launchModded, launchVanilla } from "../../lib/tauri";
 import ProfileSelector from "../profiles/ProfileSelector";
 
 interface NavItem {
@@ -36,20 +37,21 @@ export default function Sidebar() {
   const currentPage = useAppStore((s) => s.currentPage);
   const setCurrentPage = useAppStore((s) => s.setCurrentPage);
   const addToast = useAppStore((s) => s.addToast);
-  const [nativeAvailable, setNativeAvailable] = useState(false);
+  const gameStatus = useAppStore((s) => s.gameStatus);
+  const { appleSilicon, withoutRosetta, refresh } = useLaunchStore();
   const [launches, setLaunches] = useState(0); // each start sends the goat across once
 
-  useEffect(() => {
-    nativeLaunchAvailable().then(setNativeAvailable).catch(() => setNativeAvailable(false));
-  }, []);
+  // BepInEx can also be updated by macheim-cli meanwhile, so look again on every page.
+  useEffect(() => { void refresh(); }, [refresh, currentPage, gameStatus]);
 
-  const handleLaunchModded = async (native = false) => {
+  /** Without an argument the game runs without Rosetta where that works. */
+  const handleLaunchModded = async (native?: boolean) => {
     try {
-      await launchModded(native);
+      const noRosetta = await launchModded(native);
       setLaunches((n) => n + 1);
       addToast({
         type: "success",
-        message: native ? "Launching Valheim (modded, no Rosetta)..." : "Launching Valheim (modded)...",
+        message: `Launching Valheim (modded${appleSilicon ? `, ${noRosetta ? "no" : "with"} Rosetta` : ""})...`,
       });
     } catch (err) {
       addToast({
@@ -95,18 +97,24 @@ export default function Sidebar() {
       {/* Launch Buttons */}
       <div className="relative px-3 pt-2 pb-3 space-y-1.5">
         {launches > 0 && <i key={launches} className="goat goat-leaves" aria-hidden="true" onAnimationEnd={(e) => { if (e.animationName === "leaves") setLaunches(0); }} />}
-        <button onClick={() => void handleLaunchModded()} className="plank plank-big">
+        <button
+          onClick={() => void handleLaunchModded()}
+          title={appleSilicon ? `Starts Valheim with your mods, ${withoutRosetta ? "without" : "through"} Rosetta.` : "Starts Valheim with your mods."}
+          className="plank plank-big"
+        >
           <Play size={16} fill="currentColor" />
           Play Modded
         </button>
-        {nativeAvailable && (
+        {appleSilicon && (
           <button
-            onClick={() => void handleLaunchModded(true)}
-            title="Experimental: runs the Apple Silicon build of Valheim without Rosetta. Needs BepInExPack 5.4.2360 or newer."
+            onClick={() => void handleLaunchModded(!withoutRosetta)}
+            title={withoutRosetta
+              ? "Runs the Intel version of Valheim, which is slower. Only for mods that don't work without Rosetta."
+              : "Faster. Needs BepInExPack 5.4.2360 or newer: click Update BepInEx in Settings first."}
             className="plank plank-wood w-[calc(100%-4px)]"
           >
             <Cpu size={14} />
-            Play Modded (no Rosetta)
+            {withoutRosetta ? "Play Modded (Rosetta)" : "Play Modded (no Rosetta)"}
           </button>
         )}
         <button onClick={handleLaunchVanilla} className="plank plank-wood w-[calc(100%-4px)]">

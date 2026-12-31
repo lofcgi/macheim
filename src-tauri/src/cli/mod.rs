@@ -109,11 +109,11 @@ enum Command {
         #[arg(long)]
         list: bool,
     },
-    /// Start Valheim with the active profile
+    /// Start Valheim with the active profile, without Rosetta where that works
     Play {
-        /// Run the Apple Silicon build of the game instead of the Intel build (Rosetta)
+        /// Run the Intel build of the game through Rosetta, for mods that need it
         #[arg(long, conflicts_with = "vanilla")]
-        native: bool,
+        rosetta: bool,
         /// Start the game without mods
         #[arg(long)]
         vanilla: bool,
@@ -377,7 +377,7 @@ async fn dispatch(command: Command, context: &Context) -> Result<Reply, Failure>
         Command::Undo { id, list } => {
             if list { undo::list() } else { undo::undo(context, id.as_deref()) }
         }
-        Command::Play { native, vanilla } => play::play(context, native, vanilla),
+        Command::Play { rosetta, vanilla } => play::play(context, rosetta, vanilla),
         Command::Setup { update } => play::setup(context, update).await,
         Command::Skill { install } => skill::skill(context, install),
     }

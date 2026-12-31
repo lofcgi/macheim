@@ -6,15 +6,15 @@ use crate::error::{AppError, AppResult};
 use crate::services::{game_detector, launcher};
 use crate::AppState;
 
-/// Launch Valheim with BepInEx (modded). `native` runs the Apple Silicon build without
-/// Rosetta; otherwise the Intel build runs through Rosetta.
+/// Launch Valheim with BepInEx (modded). `native` true runs the Apple Silicon build without
+/// Rosetta, false the Intel build through Rosetta. Without it, the game runs without Rosetta
+/// if it can. Returns whether it does.
 #[tauri::command]
 pub async fn launch_modded(
     native: Option<bool>,
     state: tauri::State<'_, Mutex<AppState>>,
-) -> AppResult<()> {
-    let native = native.unwrap_or(false);
-    info!("Command: launch_modded(native: {native})");
+) -> AppResult<bool> {
+    info!("Command: launch_modded(native: {native:?})");
     let _operation = crate::lock_operation(&state)?;
     launcher::ensure_game_stopped()?;
 
@@ -37,6 +37,17 @@ pub async fn launch_modded(
 #[tauri::command]
 pub async fn native_launch_available() -> AppResult<bool> {
     Ok(launcher::is_apple_silicon())
+}
+
+/// Whether Play Modded would start the game without Rosetta. False until the game is found.
+#[tauri::command]
+pub async fn native_launch_ready(state: tauri::State<'_, Mutex<AppState>>) -> AppResult<bool> {
+    let game_path = state
+        .lock()
+        .map_err(|e| AppError::GameNotFound(format!("Failed to lock state: {}", e)))?
+        .game_path
+        .clone();
+    Ok(game_path.is_some_and(|app| launcher::native_ready(&app, &game_detector::get_valheim_root(&app))))
 }
 
 /// Launch Valheim vanilla (via Steam, no mods).

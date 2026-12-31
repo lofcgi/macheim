@@ -248,12 +248,17 @@ export async function restoreBackup(filename: string): Promise<void> {
 
 // ── Launch ──────────────────────────────────────────────────────
 
-export async function launchModded(native = false): Promise<void> {
-  return invoke("launch_modded", { native });
+/** Starts the game without Rosetta (true), with it (false), or without it where that works (null). Returns whether Rosetta was left out. */
+export async function launchModded(native: boolean | null = null): Promise<boolean> {
+  return invoke<boolean>("launch_modded", { native });
 }
 
 export async function nativeLaunchAvailable(): Promise<boolean> {
   return invoke<boolean>("native_launch_available");
+}
+
+export async function nativeLaunchReady(): Promise<boolean> {
+  return invoke<boolean>("native_launch_ready");
 }
 
 export async function launchVanilla(): Promise<void> {

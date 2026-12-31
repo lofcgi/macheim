@@ -1,28 +1,74 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import Sidebar from "./Sidebar";
+import { useAppStore } from "../../store/appStore";
+import { useLaunchStore } from "../../store/launchStore";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("../profiles/ProfileSelector", () => ({ default: () => null }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
-
-const answer = (appleSilicon: boolean) => (command: string) =>
-  Promise.resolve(command === "native_launch_available" ? appleSilicon : undefined);
-
-test("Apple Silicon gets a no-Rosetta launch next to the Rosetta one", async () => {
-  vi.mocked(invoke).mockImplementation(answer(true) as typeof invoke);
-  render(<Sidebar />);
-  fireEvent.click(await screen.findByRole("button", { name: /Play Modded \(no Rosetta\)/ }));
-  await waitFor(() => expect(invoke).toHaveBeenCalledWith("launch_modded", { native: true }));
-  fireEvent.click(screen.getByRole("button", { name: /^Play Modded$/ }));
-  await waitFor(() => expect(invoke).toHaveBeenCalledWith("launch_modded", { native: false }));
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  useLaunchStore.setState({ appleSilicon: false, withoutRosetta: false });
+  useAppStore.setState({ currentPage: "browse", toasts: [] });
 });
 
-test("Intel Macs only see the regular launch", async () => {
-  vi.mocked(invoke).mockImplementation(answer(false) as typeof invoke);
+/** The Mac, and whether its game and BepInEx can run without Rosetta. */
+const mac = (appleSilicon: boolean, ready: boolean) =>
+  vi.mocked(invoke).mockImplementation(((command: string, args?: { native?: boolean | null }) => Promise.resolve(
+    command === "native_launch_available" ? appleSilicon
+    : command === "native_launch_ready" ? ready
+    : command === "launch_modded" ? args?.native ?? ready
+    : undefined)) as typeof invoke);
+const playButtons = () => screen.getAllByRole("button", { name: /^Play / }).map((b) => b.textContent);
+const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const lastToast = () => useAppStore.getState().toasts.slice(-1)[0]?.message;
+
+test("on Apple Silicon the big first button starts the game without Rosetta, Rosetta is the small one below", async () => {
+  mac(true, true);
   render(<Sidebar />);
-  await waitFor(() => expect(invoke).toHaveBeenCalledWith("native_launch_available"));
-  expect(screen.queryByRole("button", { name: /no Rosetta/ })).toBeNull();
-  expect(screen.getByRole("button", { name: /^Play Modded$/ })).toBeTruthy();
+  await screen.findByRole("button", { name: "Play Modded (Rosetta)" });
+  expect(playButtons()).toEqual(["Play Modded", "Play Modded (Rosetta)", "Play Vanilla"]);
+  expect(document.querySelectorAll(".plank-big")).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Play Modded" }).className).toContain("plank-big");
+
+  press("Play Modded");
+  await waitFor(() => expect(lastToast()).toBe("Launching Valheim (modded, no Rosetta)..."));
+  expect(invoke).toHaveBeenCalledWith("launch_modded", { native: null });
+  press("Play Modded (Rosetta)");
+  await waitFor(() => expect(lastToast()).toBe("Launching Valheim (modded, with Rosetta)..."));
+  expect(invoke).toHaveBeenCalledWith("launch_modded", { native: false });
+});
+
+test("Rosetta comes first when BepInEx or the game can't run without it", async () => {
+  mac(true, false);
+  render(<Sidebar />);
+  await screen.findByRole("button", { name: "Play Modded (no Rosetta)" });
+  expect(playButtons()).toEqual(["Play Modded", "Play Modded (no Rosetta)", "Play Vanilla"]);
+  expect(screen.getByRole("button", { name: "Play Modded" }).className).toContain("plank-big");
+
+  press("Play Modded");
+  await waitFor(() => expect(lastToast()).toBe("Launching Valheim (modded, with Rosetta)..."));
+  press("Play Modded (no Rosetta)"); // answers with what is missing
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith("launch_modded", { native: true }));
+});
+
+test("Intel Macs have one way to play modded, and Rosetta isn't mentioned", async () => {
+  mac(false, false);
+  render(<Sidebar />);
+  await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
+  expect(playButtons()).toEqual(["Play Modded", "Play Vanilla"]);
+  press("Play Modded");
+  await waitFor(() => expect(lastToast()).toBe("Launching Valheim (modded)..."));
+});
+
+test("the order follows a BepInEx that was updated outside the app", async () => {
+  mac(true, false);
+  render(<Sidebar />);
+  await screen.findByRole("button", { name: "Play Modded (no Rosetta)" });
+  mac(true, true);
+  act(() => useAppStore.getState().setCurrentPage("installed"));
+  await screen.findByRole("button", { name: "Play Modded (Rosetta)" });
+  expect(playButtons()).toEqual(["Play Modded", "Play Modded (Rosetta)", "Play Vanilla"]);
 });

@@ -70,7 +70,7 @@ Add `--json` to every command. The answer is one object:
 | Other settings files (.json, .yml) | `config show FILE`, then `config write FILE --from NEW_FILE` |
 | Errors of the last run | `logs [--warnings]` |
 | Take back a change | `undo`, `undo ID`, `undo --list` |
-| Start the game | `play [--native]` |
+| Start the game | `play`, or `play --rosetta` for a mod that only works on Intel |
 
 `MOD` is `Author-Name`, as in search results. `--profile NAME` works on a profile that isn't active,
 without touching the game.

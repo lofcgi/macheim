@@ -36,7 +36,7 @@ A native macOS mod manager for [Valheim](https://store.steampowered.com/app/8929
 - **BepInEx config editor** - Edit mod configuration files directly in the app
 - **Backup & restore** - Back up profile metadata and configs (not mod binaries or worlds); restore into a separate profile
 - **Sync & Clean** - Re-download missing enabled mod files; confirm before moving unmanaged folders to recoverable storage
-- **Play Modded** - Launch Valheim with mods. On Apple Silicon, choose between Rosetta and running natively without it
+- **Play Modded** - Launch Valheim with mods. On Apple Silicon it runs natively, without Rosetta, and a second button starts it through Rosetta
 - **Dark viking-themed UI** - Built for the Valheim aesthetic
 - **Small** - 12 MB to download, 37 MB installed, with the command line tool
 
@@ -245,12 +245,13 @@ Try [ShaderHelperForMac](#mac-compatibility) first. It fixes many mods, but not 
 
 ### Rosetta
 
-On Apple Silicon there are two launch buttons, and you can switch between them at any time:
+On Apple Silicon, **Play Modded** runs the Apple Silicon version of the game, without Rosetta. The smaller button below it, **Play Modded (Rosetta)**, runs the slower Intel version. Use it for mods that include Intel-only native code. You can switch between them at any time.
 
-- **Play Modded** runs the Intel version of the game through Rosetta. Use it for mods that include Intel-only native code.
-- **Play Modded (no Rosetta)** runs the Apple Silicon version of the game. It needs BepInExPack 5.4.2360 or newer. If you installed BepInEx earlier, click **Settings → BepInEx → Update BepInEx** first.
+Running without Rosetta needs BepInExPack 5.4.2360 or newer. With an older one, **Play Modded** goes through Rosetta, and the smaller button is **Play Modded (no Rosetta)**. Click **Settings → BepInEx → Update BepInEx** to change that.
 
-If Rosetta isn't installed and you want to use **Play Modded**, run `softwareupdate --install-rosetta --agree-to-license` in Terminal.
+Up to 1.4.4, **Play Modded** always used Rosetta.
+
+If you want to use Rosetta and it isn't installed, run `softwareupdate --install-rosetta --agree-to-license` in Terminal.
 
 ### Multiplayer and other mod managers
 

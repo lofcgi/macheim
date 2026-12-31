@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getBepinexStatus, installBepinex, nativeLaunchAvailable } from "../../lib/tauri";
 import type { BepInExStatus } from "../../lib/types";
+import { useLaunchStore } from "../../store/launchStore";
 
 export default function BepInExSettings() {
   const [status, setStatus] = useState<BepInExStatus | null>(null);
@@ -19,8 +20,10 @@ export default function BepInExSettings() {
     setMessage(null);
     try {
       await installBepinex();
-      await refresh();
-      setMessage({ error: false, text: "BepInEx is up to date. Your mods and BepInEx settings were kept." });
+      const before = useLaunchStore.getState().withoutRosetta;
+      await Promise.all([refresh(), useLaunchStore.getState().refresh()]);
+      const changed = !before && useLaunchStore.getState().withoutRosetta;
+      setMessage({ error: false, text: `BepInEx is up to date. Your mods and BepInEx settings were kept.${changed ? " Play Modded starts the game without Rosetta now." : ""}` });
     } catch (err) {
       setMessage({ error: true, text: `Could not update BepInEx: ${err}` });
     } finally {
