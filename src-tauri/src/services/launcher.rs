@@ -193,7 +193,7 @@ fn prepare_app_store_launch(game_root: &Path) -> AppResult<()> {
     super::compatibility::atomic_write(&patcher, WORKING_DIRECTORY_DLL)
 }
 
-/// Modded play runs Valheim's x86_64 slice, so Apple Silicon needs Rosetta. Without it
+/// Play Modded runs Valheim's x86_64 slice, so on Apple Silicon it needs Rosetta. Without it
 /// the Terminal launcher only prints "Bad CPU type in executable".
 fn check_rosetta(
     apple_silicon: bool,
@@ -203,9 +203,9 @@ fn check_rosetta(
         return Ok(());
     }
     Err(AppError::Mod(
-        "Rosetta is not installed. Modded Valheim runs through Rosetta on Apple Silicon. \
-         Install it in Terminal with `softwareupdate --install-rosetta --agree-to-license`, \
-         then press Play Modded again."
+        "Rosetta is not installed, and Play Modded needs it. Use Play Modded (no Rosetta) instead, \
+         or install Rosetta in Terminal with `softwareupdate --install-rosetta --agree-to-license` \
+         and press Play Modded again."
             .into(),
     ))
 }
