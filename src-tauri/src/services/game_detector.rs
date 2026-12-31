@@ -12,7 +12,8 @@ const VALHEIM_BUNDLE_ID: &str = "com.coffeestain.valheim-steam";
 const APP_STORE_BUNDLE_ID: &str = "com.coffeestain.valheim";
 const APP_STORE_ACCESS_DENIED: &str = "macOS blocked Macheim from Valheim's App Store data folder. \
      Allow it when macOS asks about accessing data from other apps, or give Macheim Full Disk Access \
-     in System Settings > Privacy & Security, then try again.";
+     in System Settings > Privacy & Security, then try again. If Full Disk Access is already on, turn it \
+     off and on again: a macOS update can reset it.";
 
 /// Detect the Valheim installation on macOS by scanning Steam library folders.
 pub fn detect_valheim() -> AppResult<PathBuf> {
@@ -403,7 +404,7 @@ mod tests {
         let app_store = fake_app(dir.path(), APP_STORE_BUNDLE_ID);
         assert!(explain_app_store_access(&app_store, denied())
             .to_string()
-            .contains("Full Disk Access"));
+            .contains("turn it off and on again"));
         let steam = fake_app(&dir.path().join("steam"), VALHEIM_BUNDLE_ID);
         assert!(matches!(explain_app_store_access(&steam, denied()), AppError::Io(_)));
     }

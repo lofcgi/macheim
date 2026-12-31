@@ -5,6 +5,15 @@ use tracing::info;
 
 use crate::error::{AppError, AppResult};
 
+/// Unity makes the folder that holds the game app its working directory, whatever folder it
+/// was started from. For Steam that is where BepInEx is. For the App Store build it is
+/// /Applications, which the sandbox can't write to, so mods that open paths like
+/// "BepInEx/config/data" fail. This BepInEx patcher moves the game into its mod folder.
+const WORKING_DIRECTORY_PATCHER: &str =
+    "BepInEx/patchers/Macheim-WorkingDirectory/Macheim.WorkingDirectory.dll";
+const WORKING_DIRECTORY_DLL: &[u8] =
+    include_bytes!("../../resources/app-store/Macheim.WorkingDirectory.dll");
+
 pub fn is_game_running() -> AppResult<bool> {
     #[cfg(target_os = "macos")]
     {
@@ -81,6 +90,10 @@ pub fn get_bundle_executable(app_path: &Path) -> AppResult<String> {
 pub fn launch_modded(app_path: &Path, game_root: &Path, native: bool) -> AppResult<()> {
     info!("Launching Valheim with BepInEx (native: {native})...");
     let app_store = super::game_detector::is_app_store_build(app_path);
+    if app_store {
+        prepare_app_store_launch(game_root)
+            .map_err(|e| super::game_detector::explain_app_store_access(app_path, e))?;
+    }
 
     let doorstop = find_doorstop(game_root).ok_or_else(|| {
         AppError::GameNotFound("doorstop library not found. Please reinstall BepInEx.".to_string())
@@ -119,6 +132,7 @@ pub fn launch_modded(app_path: &Path, game_root: &Path, native: bool) -> AppResu
     let script_content = if app_store {
         // The App Store build signs in through Game Center, not Steam. Terminal must not
         // read or cd into Valheim's container, or macOS asks Terminal for access too.
+        // The game's own working directory is set by the patcher, not by this folder.
         let work_dir = app_path.parent().unwrap_or(app_path);
         build_launch_script(work_dir, game_root, &preloader, &doorstop, &executable, &[], false, native)
     } else {
@@ -159,6 +173,24 @@ pub fn launch_modded(app_path: &Path, game_root: &Path, native: bool) -> AppResu
         .spawn()
         .map_err(|e| AppError::GameNotFound(format!("Failed to launch game: {}", e)))?;
     Ok(())
+}
+
+/// Install the working-directory patcher into the App Store build's mod folder.
+fn prepare_app_store_launch(game_root: &Path) -> AppResult<()> {
+    // Without access to the container every file in it looks missing, and the launch would
+    // ask to reinstall BepInEx. Report the refusal itself instead.
+    match std::fs::read_dir(game_root) {
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => return Err(e.into()),
+        _ => {}
+    }
+    if !game_root.join("BepInEx/core").is_dir() {
+        return Ok(()); // launch_modded reports the missing BepInEx.
+    }
+    let patcher = game_root.join(WORKING_DIRECTORY_PATCHER);
+    if std::fs::read(&patcher).is_ok_and(|bytes| bytes == WORKING_DIRECTORY_DLL) {
+        return Ok(());
+    }
+    super::compatibility::atomic_write(&patcher, WORKING_DIRECTORY_DLL)
 }
 
 /// Modded play runs Valheim's x86_64 slice, so Apple Silicon needs Rosetta. Without it
@@ -359,6 +391,40 @@ mod tests {
             "  DYLD_INSERT_LIBRARIES='/Users/me/Library/Containers/com.coffeestain.valheim/Data/Macheim/libdoorstop.dylib' \\\n"
         ));
         assert!(script.ends_with("  '/Applications/Valheim.app/Contents/MacOS/Valheim' -console\n"));
+    }
+
+    #[test]
+    fn app_store_launch_installs_and_repairs_the_working_directory_patcher() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        prepare_app_store_launch(&root).unwrap();
+        assert!(!root.join("BepInEx").exists(), "nothing to patch before BepInEx is installed");
+
+        std::fs::create_dir_all(root.join("BepInEx/core")).unwrap();
+        prepare_app_store_launch(&root).unwrap();
+        let patcher = root.join(WORKING_DIRECTORY_PATCHER);
+        assert_eq!(std::fs::read(&patcher).unwrap(), WORKING_DIRECTORY_DLL);
+
+        std::fs::write(&patcher, b"older version").unwrap();
+        prepare_app_store_launch(&root).unwrap();
+        assert_eq!(std::fs::read(&patcher).unwrap(), WORKING_DIRECTORY_DLL);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn app_store_launch_reports_lost_access_instead_of_missing_bepinex() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let set_mode = |mode| {
+            std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(mode)).unwrap()
+        };
+        set_mode(0o000);
+        let result = prepare_app_store_launch(dir.path());
+        set_mode(0o700);
+        assert!(matches!(
+            result,
+            Err(AppError::Io(e)) if e.kind() == std::io::ErrorKind::PermissionDenied
+        ));
     }
 
     #[test]

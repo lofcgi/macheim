@@ -36,4 +36,11 @@ for (const rule of catalog.rules) {
   assert.match(rule.version, /^\d+\.\d+\.\d+$/);
   for (const prefab of rule.prefabs) assert.match(prefab, /^[A-Za-z0-9_]+$/);
 }
+const patcherDll = 'src-tauri/resources/app-store/Macheim.WorkingDirectory.dll';
+const patcherSources = ['WorkingDirectory.cs', 'WorkingDirectory.csproj'].map(name => `tools/app-store-working-directory/${name}`);
+const patcherManifest = { dll: patcherDll, sha256: hash(patcherDll), sources: Object.fromEntries(patcherSources.map(path => [path, hash(path)])) };
+const patcherManifestPath = 'tools/app-store-working-directory/manifest.json';
+if (process.argv.includes('--record-working-directory-build')) {
+  writeFileSync(patcherManifestPath, JSON.stringify(patcherManifest, null, 2) + '\n');
+} else assert.deepEqual(json(patcherManifestPath), patcherManifest, 'Run scripts/build-working-directory.sh after changing the patcher source');
 console.log(`Release ${pkg.version}: versions, catalog, plugin source provenance and SHA-256 verified.`);
