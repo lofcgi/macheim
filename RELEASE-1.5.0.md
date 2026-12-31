@@ -30,6 +30,11 @@ In the built app, with a separate home folder and a stand-in game folder, clicke
 - r2modman's own YAML and ZIP libraries, following the steps in its source, read the file: 47 mods plus BepInExPack and 656 settings files.
 - A file with an unsafe path, an unknown code and a name that was already taken were refused, and nothing was created.
 
+In the built app, signed ad hoc with the hardened runtime, like 1.4.4:
+
+- **Starting the game** (macOS 26, M4 Pro, a copy of the Steam game): **Play Modded** and **Play Modded (no Rosetta)** both started it with BepInEx, as x64 and as arm64, and both reached the main menu with Steam connected.
+- **Updating from 1.4.4**: the 1.4.4 code, built with a test key and a local feed, downloaded 1.5.0, replaced itself and restarted without a prompt.
+
 ## Known limitations
 
 - r2modman, Thunderstore Mod Manager and Gale themselves were not run. The file was read with r2modman's libraries and the same steps as its source, and files in the shape both apps write were imported in tests.
