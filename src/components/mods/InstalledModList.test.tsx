@@ -58,8 +58,8 @@ test("opens the version picker from the installed mod's own catalog", async () =
   vi.mocked(getInstalledMods).mockResolvedValue([{ ...mod, source: "hexium" }, { ...mod, full_name: "Manual-Mod", name: "Manual", source: null }]);
   vi.mocked(fetchPackages).mockResolvedValue([{ ...listing, source: "thunderstore" }, { ...listing, source: "hexium" }]);
   render(<InstalledModList />); await screen.findByText("Manual");
-  expect(screen.getAllByRole("button", { name: "Change version" })).toHaveLength(1);
-  fireEvent.click(screen.getByRole("button", { name: "Change version" }));
+  expect(screen.getAllByRole("button", { name: /^Change version/ })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: /^Change version of Wizardry/ }));
   await waitFor(() => expect(useModStore.getState().selectedPackage?.source).toBe("hexium"));
   expect(fetchPackages).toHaveBeenCalledTimes(1);
 });
@@ -69,12 +69,15 @@ test("keeping a version drops its offered update and can be undone", async () =>
   render(<InstalledModList />); await screen.findByText("Wizardry");
   fireEvent.click(screen.getByText("Check updates"));
   await screen.findByText("Update all (1)");
-  fireEvent.click(screen.getByRole("button", { name: "Keep version" }));
+  const keep = screen.getByRole("button", { name: "Keep version of Wizardry" });
+  expect(keep.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(keep);
   await screen.findByText("VERSION KEPT");
   expect(setKeepVersion).toHaveBeenCalledWith(mod.full_name, true);
   expect(screen.queryByText(/Update all/)).toBeNull();
   expect(screen.queryByText("Update to 1.1.9")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Allow updates" }));
+  expect(keep.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(keep);
   await waitFor(() => expect(setKeepVersion).toHaveBeenLastCalledWith(mod.full_name, false));
   expect(screen.queryByText("VERSION KEPT")).toBeNull();
 });

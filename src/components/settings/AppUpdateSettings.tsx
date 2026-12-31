@@ -20,7 +20,7 @@ export default function AppUpdateSettings() {
     <div className="text-sm flex gap-3 items-center">
       <span className="text-[var(--color-text-secondary)]">Macheim {version}</span>
       <div className="flex-1" />
-      {update && status !== "checking" && <button onClick={() => void installUpdate()} disabled={busy} className="text-xs px-3 py-1.5 rounded-md bg-[var(--color-accent-primary)] text-white hover:bg-[var(--color-accent-primary-hover)] disabled:opacity-50 transition-colors cursor-pointer">
+      {update && status !== "checking" && <button onClick={() => void installUpdate()} disabled={busy} className="text-xs px-3 py-1.5 rounded-md bg-[var(--color-accent-primary)] text-[var(--color-on-accent)] hover:bg-[var(--color-accent-primary-hover)] disabled:opacity-50 transition-colors cursor-pointer">
         {status === "installing" ? "Installing..." : `Install ${update.version} and restart`}
       </button>}
       <button onClick={() => void checkForUpdate()} disabled={busy} className="text-xs px-3 py-1.5 rounded-md border border-[var(--color-border-default)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-elevated)] disabled:opacity-50 transition-colors cursor-pointer">

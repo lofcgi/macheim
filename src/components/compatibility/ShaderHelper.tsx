@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, Loader2, Sparkles, X } from "lucide-react";
+import { Download, Loader2, Paintbrush, X } from "lucide-react";
 import { getInstalledMods, installMod, nativeLaunchAvailable } from "../../lib/tauri";
 import { loadCatalog } from "../../lib/catalog";
 import { useAppStore } from "../../store/appStore";
@@ -56,9 +56,7 @@ function InstallButton() {
     <button
       onClick={() => void install()}
       disabled={busy}
-      className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium
-        bg-[var(--color-accent-primary)] text-white hover:bg-[var(--color-accent-primary-hover)]
-        disabled:opacity-50 transition-colors cursor-pointer"
+      className="plank plank-small"
     >
       {installing ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
       {installing ? "Installing..." : "Install ShaderHelperForMac"}
@@ -76,9 +74,9 @@ export function ShaderHelperBanner() {
     <div
       role="region"
       aria-label="Recommended mod"
-      className="flex items-center gap-4 mb-6 px-4 py-3 rounded-xl text-sm border border-[var(--color-accent-amber)]/40 bg-[var(--color-accent-amber)]/5"
+      className="flex items-center gap-4 px-5 py-2.5 text-sm border-b border-[var(--color-border-subtle)] bg-[#3a2f1c]"
     >
-      <Sparkles size={18} className="shrink-0 text-[var(--color-accent-amber)]" />
+      <Paintbrush size={18} className="shrink-0 text-[var(--color-accent-amber)]" />
       <p className="flex-1 min-w-0 text-[var(--color-text-secondary)]">
         <strong className="text-[var(--color-text-primary)]">Recommended for your Mac:</strong>{" "}
         ShaderHelperForMac fixes many modded items and effects that show up pink on macOS.
@@ -87,9 +85,9 @@ export function ShaderHelperBanner() {
       <button
         onClick={() => { rememberDismissed(); setDismissed(true); }}
         aria-label="Dismiss recommendation"
-        className="p-1 rounded hover:bg-[var(--color-bg-card)] transition-colors cursor-pointer"
+        className="tool"
       >
-        <X size={14} className="text-[var(--color-text-muted)]" />
+        <X size={15} />
       </button>
     </div>
   );
@@ -134,7 +132,7 @@ export function ShaderHelperCard() {
   return (
     <section className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-card)] p-5 space-y-3">
       <h4 className="font-semibold flex items-center gap-2">
-        <Sparkles size={18} className="text-[var(--color-accent-amber)]" /> ShaderHelperForMac
+        <Paintbrush size={18} className="text-[var(--color-accent-amber)]" /> ShaderHelperForMac
       </h4>
       <p className="text-sm text-[var(--color-text-secondary)]">
         Many Valheim mods only include Windows shaders, so their items and effects show up solid pink on a Mac.

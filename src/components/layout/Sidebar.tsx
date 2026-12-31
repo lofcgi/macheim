@@ -37,6 +37,7 @@ export default function Sidebar() {
   const setCurrentPage = useAppStore((s) => s.setCurrentPage);
   const addToast = useAppStore((s) => s.addToast);
   const [nativeAvailable, setNativeAvailable] = useState(false);
+  const [launches, setLaunches] = useState(0); // each start sends the goat across once
 
   useEffect(() => {
     nativeLaunchAvailable().then(setNativeAvailable).catch(() => setNativeAvailable(false));
@@ -45,6 +46,7 @@ export default function Sidebar() {
   const handleLaunchModded = async (native = false) => {
     try {
       await launchModded(native);
+      setLaunches((n) => n + 1);
       addToast({
         type: "success",
         message: native ? "Launching Valheim (modded, no Rosetta)..." : "Launching Valheim (modded)...",
@@ -60,6 +62,7 @@ export default function Sidebar() {
   const handleLaunchVanilla = async () => {
     try {
       await launchVanilla();
+      setLaunches((n) => n + 1);
       addToast({ type: "success", message: "Launching Valheim (vanilla)..." });
     } catch (err) {
       addToast({
@@ -70,95 +73,44 @@ export default function Sidebar() {
   };
 
   return (
-    <aside className="w-64 h-full flex flex-col bg-[var(--color-bg-sidebar)] border-r border-[var(--color-border-subtle)] shrink-0">
-      {/* Logo / Title */}
-      <div className="px-5 py-5 border-b border-[var(--color-border-subtle)]">
-        <div className="flex items-center gap-2.5">
-          <img src="/icon.svg" alt="" className="w-9 h-9" />
-          <div>
-            <h1 className="text-sm font-bold tracking-wide text-[var(--color-text-primary)] leading-tight">
-              MACHEIM
-            </h1>
-            <p className="text-[10px] font-medium tracking-widest text-[var(--color-accent-amber)] uppercase">
-              Mod Manager
-            </p>
-          </div>
-        </div>
+    <aside className="wall w-58 h-full flex flex-col shrink-0 overflow-hidden">
+      <div className="px-4 pt-4 pb-3">
+        <h1 className="font-carved text-[40px] leading-none">Macheim</h1>
+        <p className="mt-1 font-display text-[15px] leading-none text-[var(--color-accent-primary)]">Mod Manager</p>
       </div>
 
-      {/* Profile Selector */}
-      <div className="px-3 py-3 border-b border-[var(--color-border-subtle)]">
+      <div className="px-3 pb-1">
         <ProfileSelector />
       </div>
 
-      {/* Navigation */}
-      <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-0.5">
-        {navItems.map((item) => {
-          const isActive = currentPage === item.page;
-          const Icon = item.icon;
-
-          return (
-            <button
-              key={item.page}
-              onClick={() => setCurrentPage(item.page)}
-              className={`
-                w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium
-                transition-all duration-150 cursor-pointer
-                ${
-                  isActive
-                    ? "bg-[var(--color-accent-primary)]/15 text-[var(--color-accent-primary)]"
-                    : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-card)]"
-                }
-              `}
-            >
-              <Icon
-                size={18}
-                className={
-                  isActive
-                    ? "text-[var(--color-accent-primary)]"
-                    : "text-[var(--color-text-muted)]"
-                }
-              />
-              {item.label}
-            </button>
-          );
-        })}
+      <nav className="menu flex-1 min-h-0 overflow-y-auto" aria-label="Pages">
+        {navItems.map(({ page, label, icon: Icon }) => (
+          <button key={page} onClick={() => setCurrentPage(page)} aria-current={currentPage === page ? "page" : undefined}>
+            <Icon size={17} />
+            {label}
+          </button>
+        ))}
       </nav>
 
       {/* Launch Buttons */}
-      <div className="px-3 py-4 border-t border-[var(--color-border-subtle)] space-y-2">
-        <button
-          onClick={() => void handleLaunchModded()}
-          className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold
-            bg-gradient-to-r from-[var(--color-accent-amber)] to-orange-600
-            text-white shadow-md shadow-orange-900/30
-            hover:from-[var(--color-accent-amber-hover)] hover:to-orange-700
-            active:scale-[0.98] transition-all duration-150 cursor-pointer"
-        >
-          <Play size={16} />
+      <div className="relative px-3 pt-2 pb-3 space-y-1.5">
+        {launches > 0 && <i key={launches} className="goat goat-leaves" aria-hidden="true" onAnimationEnd={(e) => { if (e.animationName === "leaves") setLaunches(0); }} />}
+        <button onClick={() => void handleLaunchModded()} className="plank plank-big">
+          <Play size={16} fill="currentColor" />
           Play Modded
         </button>
         {nativeAvailable && (
           <button
             onClick={() => void handleLaunchModded(true)}
             title="Experimental: runs the Apple Silicon build of Valheim without Rosetta. Needs BepInExPack 5.4.2360 or newer."
-            className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium
-              border border-[var(--color-accent-amber)]/60 text-[var(--color-accent-amber)]
-              hover:bg-[var(--color-bg-card)]
-              active:scale-[0.98] transition-all duration-150 cursor-pointer"
+            className="plank plank-wood w-[calc(100%-4px)]"
           >
-            <Cpu size={15} />
+            <Cpu size={14} />
             Play Modded (no Rosetta)
           </button>
         )}
-        <button
-          onClick={handleLaunchVanilla}
-          className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium
-            border border-[var(--color-border-default)] text-[var(--color-text-secondary)]
-            hover:bg-[var(--color-bg-card)] hover:text-[var(--color-text-primary)]
-            active:scale-[0.98] transition-all duration-150 cursor-pointer"
-        >
-          <Wrench size={15} />
+        <button onClick={handleLaunchVanilla} className="plank plank-wood w-[calc(100%-4px)]">
+          <Wrench size={14} />
           Play Vanilla
         </button>
       </div>

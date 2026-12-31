@@ -350,7 +350,7 @@ export default function ConfigEditor() {
                   onClick={handleSave}
                   disabled={!hasChanges || isSaving}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium
-                    bg-[var(--color-accent-primary)] text-white
+                    bg-[var(--color-accent-primary)] text-[var(--color-on-accent)]
                     hover:bg-[var(--color-accent-primary-hover)] disabled:opacity-50 transition-colors cursor-pointer"
                 >
                   {isSaving ? (

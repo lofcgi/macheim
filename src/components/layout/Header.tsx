@@ -21,8 +21,8 @@ export default function Header({ onRefresh, isRefreshing }: HeaderProps) {
   const currentPage = useAppStore((s) => s.currentPage);
 
   return (
-    <header className="h-14 shrink-0 flex items-center gap-4 px-6 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-primary)]">
-      <h2 className="text-lg font-semibold text-[var(--color-text-primary)] whitespace-nowrap">
+    <header className="h-13 shrink-0 flex items-center gap-4 px-5 bg-[var(--color-bg-primary)]">
+      <h2 className="font-display text-[27px] font-semibold leading-none whitespace-nowrap">
         {pageTitles[currentPage] ?? "Macheim"}
       </h2>
 
@@ -33,13 +33,11 @@ export default function Header({ onRefresh, isRefreshing }: HeaderProps) {
         <button
           onClick={onRefresh}
           disabled={isRefreshing}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm
-            text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]
-            hover:bg-[var(--color-bg-card)] transition-colors disabled:opacity-50 cursor-pointer"
+          className="plank plank-stone plank-small"
           title="Refresh"
         >
           <RefreshCw
-            size={16}
+            size={14}
             className={isRefreshing ? "animate-spin" : ""}
           />
           {isRefreshing ? "Refreshing..." : "Refresh"}

@@ -194,7 +194,7 @@ export default function SetupWizard() {
                   <button
                     onClick={handleRetryDetect}
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold
-                      bg-[var(--color-accent-primary)] text-white
+                      bg-[var(--color-accent-primary)] text-[var(--color-on-accent)]
                       hover:bg-[var(--color-accent-primary-hover)] active:scale-[0.98] transition-all cursor-pointer"
                   >
                     <Search size={16} />
@@ -216,7 +216,7 @@ export default function SetupWizard() {
                   <button
                     onClick={() => setStep("bepinex")}
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold
-                      bg-[var(--color-accent-amber)] text-white
+                      bg-[var(--color-accent-amber)] text-[var(--color-on-accent)]
                       hover:bg-[var(--color-accent-amber-hover)] active:scale-[0.98] transition-all cursor-pointer"
                   >
                     Continue
@@ -263,7 +263,7 @@ export default function SetupWizard() {
                   <button
                     onClick={handleInstallBepinex}
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold
-                      bg-[var(--color-accent-primary)] text-white
+                      bg-[var(--color-accent-primary)] text-[var(--color-on-accent)]
                       hover:bg-[var(--color-accent-primary-hover)] active:scale-[0.98] transition-all cursor-pointer"
                   >
                     Retry Installation
@@ -304,7 +304,7 @@ export default function SetupWizard() {
                   <button
                     onClick={handleInstallBepinex}
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold
-                      bg-[var(--color-accent-primary)] text-white
+                      bg-[var(--color-accent-primary)] text-[var(--color-on-accent)]
                       hover:bg-[var(--color-accent-primary-hover)] active:scale-[0.98] transition-all cursor-pointer"
                   >
                     Install BepInEx
@@ -332,9 +332,8 @@ export default function SetupWizard() {
               <button
                 onClick={handleFinish}
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-lg text-sm font-semibold
-                  bg-gradient-to-r from-[var(--color-accent-amber)] to-orange-600 text-white
-                  shadow-md shadow-orange-900/30
-                  hover:from-[var(--color-accent-amber-hover)] hover:to-orange-700
+                  bg-[var(--color-accent-amber)] text-[var(--color-on-accent)]
+                  hover:bg-[var(--color-accent-amber-hover)]
                   active:scale-[0.98] transition-all cursor-pointer"
               >
                 Start Managing Mods

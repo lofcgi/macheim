@@ -38,7 +38,7 @@ export default function UpdateBanner() {
       <button
         onClick={() => void installUpdate()}
         disabled={installing}
-        className="text-xs px-3 py-1.5 rounded-md bg-[var(--color-accent-primary)] text-white
+        className="text-xs px-3 py-1.5 rounded-md bg-[var(--color-accent-primary)] text-[var(--color-on-accent)]
           hover:bg-[var(--color-accent-primary-hover)] disabled:opacity-50 transition-colors cursor-pointer"
       >
         {installing ? "Installing..." : "Install and restart"}

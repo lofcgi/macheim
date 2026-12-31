@@ -21,6 +21,6 @@ test("card install sends the displayed source, not the profile's legacy catalog"
   vi.mocked(installMod).mockResolvedValue([]);
   vi.mocked(getInstalledMods).mockResolvedValue([]);
   render(<ModCard pkg={pkg} />);
-  fireEvent.click(screen.getByRole("button"));
+  fireEvent.click(screen.getByRole("button", { name: "Install Example" }));
   await waitFor(() => expect(installMod).toHaveBeenCalledWith(pkg.full_name, "1.0.0", "hexium"));
 });

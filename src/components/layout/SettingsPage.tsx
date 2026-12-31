@@ -156,7 +156,7 @@ export default function SettingsPage() {
             <button
               onClick={handleCreateBackup}
               disabled={isCreatingBackup}
-              className="text-xs px-3 py-1.5 rounded-md bg-[var(--color-accent-primary)] text-white
+              className="text-xs px-3 py-1.5 rounded-md bg-[var(--color-accent-primary)] text-[var(--color-on-accent)]
                 hover:bg-[var(--color-accent-primary-hover)] disabled:opacity-50 transition-colors cursor-pointer"
             >
               {isCreatingBackup ? "Creating..." : "Create Backup"}

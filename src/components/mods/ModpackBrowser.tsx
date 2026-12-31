@@ -165,7 +165,7 @@ export default function ModpackBrowser() {
                 className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer
                   ${
                     isActive
-                      ? "bg-[var(--color-accent-amber)] text-white shadow-sm shadow-orange-900/20"
+                      ? "bg-[var(--color-accent-amber)] text-[var(--color-on-accent)]"
                       : "bg-[var(--color-bg-card)] border border-[var(--color-border-subtle)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:border-[var(--color-border-default)]"
                   }
                 `}
@@ -272,7 +272,7 @@ export default function ModpackBrowser() {
                           ? "bg-[var(--color-success)]/15 text-[var(--color-success)]"
                           : isInstalling
                             ? "bg-[var(--color-accent-primary)]/15 text-[var(--color-accent-primary)]"
-                            : "bg-[var(--color-accent-amber)] text-white hover:bg-[var(--color-accent-amber-hover)] active:scale-95"
+                            : "bg-[var(--color-accent-amber)] text-[var(--color-on-accent)] hover:bg-[var(--color-accent-amber-hover)] active:scale-95"
                       }
                     `}
                   >

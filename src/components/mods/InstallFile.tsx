@@ -49,7 +49,7 @@ export default function InstallFile() {
 
   return (
     <>
-      <button onClick={() => void choose()} disabled={reading} className="flex items-center gap-1 text-xs underline disabled:opacity-40 cursor-pointer">
+      <button onClick={() => void choose()} disabled={reading} className="plank plank-stone plank-small">
         {reading ? <Loader2 size={12} className="animate-spin" /> : <FilePlus size={12} />}
         {reading ? "Reading file..." : "Install from file"}
       </button>

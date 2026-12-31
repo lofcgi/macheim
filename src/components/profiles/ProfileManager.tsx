@@ -142,7 +142,7 @@ export default function ProfileManager() {
           <button
             onClick={() => setIsCreating(true)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium
-              bg-[var(--color-accent-primary)] text-white
+              bg-[var(--color-accent-primary)] text-[var(--color-on-accent)]
               hover:bg-[var(--color-accent-primary-hover)] active:scale-[0.98] transition-all cursor-pointer"
           >
             <Plus size={16} />
@@ -185,7 +185,7 @@ export default function ProfileManager() {
           <button
             onClick={handleCreate}
             disabled={!newName.trim()}
-            className="p-2 rounded-md bg-[var(--color-accent-primary)] text-white
+            className="p-2 rounded-md bg-[var(--color-accent-primary)] text-[var(--color-on-accent)]
               hover:bg-[var(--color-accent-primary-hover)] disabled:opacity-50 transition-colors cursor-pointer"
           >
             <Check size={16} />

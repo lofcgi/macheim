@@ -86,7 +86,7 @@ export default function MainLayout() {
           onRefresh={showRefresh ? handleRefresh : undefined}
           isRefreshing={isRefreshing}
         />
-        <main className="flex-1 overflow-y-auto p-6">{renderPage()}</main>
+        <main className={`flex-1 overflow-y-auto ${currentPage === "browse" || currentPage === "installed" ? "" : "p-6"}`}>{renderPage()}</main>
       </div>
 
       {selectedPackage && (

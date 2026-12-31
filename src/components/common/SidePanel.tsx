@@ -43,10 +43,8 @@ export default function SidePanel({ title, onClose, busy = false, footer, childr
   );
 }
 
-export const primaryButton =
-  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 py-2 rounded-lg text-sm font-medium bg-[var(--color-accent-primary)] text-white hover:bg-[var(--color-accent-primary-hover)] disabled:opacity-50 disabled:cursor-default transition-colors cursor-pointer";
-export const secondaryButton =
-  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 py-2 rounded-lg text-sm font-medium border border-[var(--color-border-default)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-elevated)] hover:text-[var(--color-text-primary)] disabled:opacity-50 disabled:cursor-default transition-colors cursor-pointer";
+export const primaryButton = "plank";
+export const secondaryButton = "plank plank-stone";
 export const noteBox =
   "rounded-lg border border-[var(--color-warning)]/40 bg-[var(--color-warning)]/10 p-3 text-[var(--color-text-primary)]";
 export const listBox =

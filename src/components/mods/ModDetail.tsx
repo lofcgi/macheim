@@ -253,7 +253,7 @@ export default function ModDetail({ pkg, onClose }: ModDetailProps) {
                         v{v.version_number}
                       </span>
                       {i === 0 && (
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[var(--color-accent-primary)] text-white">
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[var(--color-accent-primary)] text-[var(--color-on-accent)]">
                           LATEST
                         </span>
                       )}
@@ -343,7 +343,7 @@ export default function ModDetail({ pkg, onClose }: ModDetailProps) {
               onClick={handleInstall}
               disabled={isInstalling}
               className="flex-1 px-4 py-2.5 rounded-lg text-sm font-semibold
-                bg-[var(--color-accent-primary)] text-white
+                bg-[var(--color-accent-primary)] text-[var(--color-on-accent)]
                 hover:bg-[var(--color-accent-primary-hover)]
                 disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer
                 flex items-center justify-center gap-2"

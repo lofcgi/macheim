@@ -46,7 +46,7 @@ export default function AbandonedMods({ moved, unsupported, installed, profile, 
   }
 
   return (
-    <div className="mb-4 p-4 rounded-xl border border-[var(--color-warning)]/40 bg-[var(--color-warning)]/10 text-sm space-y-3">
+    <div className="px-5 py-3 border-b border-[var(--color-border-subtle)] bg-[#3a2f1c] text-sm space-y-3">
       {targets.map((source) => {
         const mods = open.filter((m) => m.source === source);
         const from = source === "hexium" ? catalog.thunderstore : catalog.hexium;
@@ -62,7 +62,7 @@ export default function AbandonedMods({ moved, unsupported, installed, profile, 
             <button
               onClick={() => void move(source)}
               disabled={busy}
-              className="shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--color-accent-primary)] text-white hover:bg-[var(--color-accent-primary-hover)] cursor-pointer disabled:opacity-50"
+              className="plank plank-small"
             >
               {busy ? "Working..." : `Move to ${catalog[source]}…`}
             </button>
