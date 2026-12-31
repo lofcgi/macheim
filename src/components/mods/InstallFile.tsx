@@ -6,7 +6,7 @@ import { plural } from "../../lib/format";
 import { useAppStore } from "../../store/appStore";
 import { useModStore } from "../../store/modStore";
 import { useProfileStore } from "../../store/profileStore";
-import SidePanel, { listBox, noteBox, primaryButton, secondaryButton } from "../common/SidePanel";
+import SidePanel from "../common/SidePanel";
 
 /** For mods that are only on Nexus Mods or come from a friend. */
 export default function InstallFile() {
@@ -60,8 +60,8 @@ export default function InstallFile() {
           busy={installing}
           footer={
             <>
-              <button className={secondaryButton} onClick={() => setChosen(null)} disabled={installing}>Cancel</button>
-              <button className={primaryButton} onClick={() => void install()} disabled={installing}>
+              <button className="plank plank-stone" onClick={() => setChosen(null)} disabled={installing}>Cancel</button>
+              <button className="plank" onClick={() => void install()} disabled={installing}>
                 {installing && <Loader2 size={15} className="animate-spin" />}
                 Install in {activeProfile}
               </button>
@@ -75,8 +75,8 @@ export default function InstallFile() {
             <p className="break-all text-xs">{chosen.path.split("/").pop()}</p>
             {chosen.mod.description && <p className="mt-2 break-words">{chosen.mod.description}</p>}
           </div>
-          <div className={noteBox}>
-            <p className="flex gap-2 font-medium"><AlertTriangle size={16} className="mt-0.5 shrink-0 text-[var(--color-warning)]" /> Nobody checked this file</p>
+          <div className="note">
+            <p className="flex gap-2 font-semibold"><AlertTriangle size={16} className="mt-0.5 shrink-0 text-[var(--color-warning)]" /> Nobody checked this file</p>
             <p className="mt-1 text-[var(--color-text-secondary)]">
               A mod can do anything that you can do on this Mac. Install it only if you trust where it came from.
               Macheim can't update it or put it in a shared profile.
@@ -88,16 +88,16 @@ export default function InstallFile() {
             </p>
           )}
           <section>
-            <h3 className="mb-2 font-medium text-[var(--color-text-primary)]">{plural(chosen.mod.dlls.length, "program")} inside</h3>
-            <ul className={`${listBox} max-h-60 overflow-y-auto`}>{chosen.mod.dlls.map((dll) => <li key={dll} className="px-3 py-2 break-all">{dll}</li>)}</ul>
+            <h3 className="mb-2">{plural(chosen.mod.dlls.length, "program")} inside</h3>
+            <ul className="list max-h-60 overflow-y-auto">{chosen.mod.dlls.map((dll) => <li key={dll} className="px-3 py-2 break-all">{dll}</li>)}</ul>
           </section>
           {chosen.mod.needs.length > 0 && (
             <section>
-              <h3 className="mb-2 font-medium text-[var(--color-text-primary)]">Also downloads what it needs</h3>
-              <ul className={listBox}>{chosen.mod.needs.map((m) => <li key={m.full_name} className="px-3 py-2">{m.full_name} {m.version}</li>)}</ul>
+              <h3 className="mb-2">Also downloads what it needs</h3>
+              <ul className="list">{chosen.mod.needs.map((m) => <li key={m.full_name} className="px-3 py-2">{m.full_name} {m.version}</li>)}</ul>
             </section>
           )}
-          {error && <p role="alert" className="text-[var(--color-error)] break-words">{error}</p>}
+          {error && <p role="alert" className="problem">{error}</p>}
         </SidePanel>
       )}
     </>

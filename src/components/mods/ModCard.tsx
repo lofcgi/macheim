@@ -1,24 +1,23 @@
 import { memo } from "react";
-import { Check, Download, Loader2, Package } from "lucide-react";
+import { Check, Download, Loader2, Package, Star } from "lucide-react";
 import type { ThunderstorePackage } from "../../lib/types";
 import { useModStore } from "../../store/modStore";
 import { useAppStore } from "../../store/appStore";
-import { installMod, getInstalledMods } from "../../lib/tauri";
+import { installMod, installModpack, getInstalledMods } from "../../lib/tauri";
+import { formatDate, formatDownloads } from "../../lib/format";
 
 interface ModCardProps {
   pkg: ThunderstorePackage;
-}
-
-function formatDownloads(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return String(n);
+  /** A modpack: installs everything it lists, and shows its rating and age. */
+  pack?: boolean;
 }
 
 /** One row of the catalog. A click anywhere opens the mod; the name is the button for the keyboard. */
-function ModCard({ pkg }: ModCardProps) {
+function ModCard({ pkg, pack = false }: ModCardProps) {
   const isInstalled = useModStore((s) => s.installedMods.some((m) => m.full_name === pkg.full_name));
   const isInstalling = useModStore((s) => s.isInstallingMod === pkg.full_name);
+
+  const source = pkg.source === "hexium" ? "Hexium" : "Thunderstore";
 
   const handleInstall = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -28,11 +27,11 @@ function ModCard({ pkg }: ModCardProps) {
 
     setInstallingMod(pkg.full_name);
     try {
-      await installMod(pkg.full_name, pkg.version_number, pkg.source);
+      await (pack ? installModpack : installMod)(pkg.full_name, pkg.version_number, pkg.source);
       // Refresh installed mods list
       const mods = await getInstalledMods();
       setInstalledMods(mods);
-      addToast({ type: "success", message: `Installed ${pkg.name}` });
+      addToast({ type: "success", message: `Installed ${pack ? "modpack " : ""}${pkg.name}` });
     } catch (err) {
       addToast({
         type: "error",
@@ -60,10 +59,17 @@ function ModCard({ pkg }: ModCardProps) {
         <p className="mt-px text-[13px] leading-[17px] text-[var(--color-text-secondary)] truncate" title={pkg.description}>
           {pkg.description || "No description"}
         </p>
-        <p className="facts mt-0.5">
+        <p className={`facts ${pack ? "facts-pack" : ""} mt-0.5`}>
           <span className="flex items-center gap-1" title="Downloads"><Download size={11} />{formatDownloads(pkg.downloads)}</span>
-          <span title="Version">{pkg.version_number}</span>
-          <span className="truncate" title="Author and source">{pkg.owner} · {pkg.source === "hexium" ? "Hexium" : "Thunderstore"}</span>
+          {pack ? (
+            <>
+              <span className="flex items-center gap-1" title="Rating"><Star size={11} />{pkg.rating_score}</span>
+              <span title="Updated">{formatDate(pkg.date_updated)}</span>
+            </>
+          ) : (
+            <span title="Version">{pkg.version_number}</span>
+          )}
+          <span className="truncate" title={`by ${pkg.owner} · ${source}`}>{pkg.owner} · {source}</span>
         </p>
       </div>
 

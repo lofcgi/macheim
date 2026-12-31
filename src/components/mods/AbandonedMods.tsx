@@ -46,7 +46,7 @@ export default function AbandonedMods({ moved, unsupported, installed, profile, 
   }
 
   return (
-    <div className="px-5 py-3 border-b border-[var(--color-border-subtle)] bg-[#3a2f1c] text-sm space-y-3">
+    <div className="strip flex-col items-stretch!">
       {targets.map((source) => {
         const mods = open.filter((m) => m.source === source);
         const from = source === "hexium" ? catalog.thunderstore : catalog.hexium;

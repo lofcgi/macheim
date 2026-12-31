@@ -1,39 +1,19 @@
 import { useEffect, useState } from "react";
 import { confirm } from "@tauri-apps/plugin-dialog";
-import {
-  Plus,
-  Trash2,
-  User,
-  Check,
-  X,
-  Clock,
-  Package,
-  Share2,
-  FileDown,
-} from "lucide-react";
+import { Check, FileDown, Plus, Share2, Trash2, X } from "lucide-react";
 import type { Profile } from "../../lib/types";
 import ShareProfile from "./ShareProfile";
 import ImportProfile from "./ImportProfile";
 import { useProfileStore } from "../../store/profileStore";
 import { useAppStore } from "../../store/appStore";
+import { formatDate, plural } from "../../lib/format";
+import Nothing from "../common/Nothing";
 import {
   listProfiles,
   createProfile,
   switchProfile,
   deleteProfile,
 } from "../../lib/tauri";
-
-function formatDate(dateStr: string): string {
-  try {
-    return new Date(dateStr).toLocaleDateString("en-US", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
-  } catch {
-    return dateStr;
-  }
-}
 
 export default function ProfileManager() {
   const profiles = useProfileStore((s) => s.profiles);
@@ -117,38 +97,32 @@ export default function ProfileManager() {
     }
   };
 
+  const cancelCreate = () => { setIsCreating(false); setNewName(""); };
+
   return (
-    <div className="max-w-2xl">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h3 className="text-base font-semibold text-[var(--color-text-primary)]">
-            Mod Profiles
-          </h3>
-          <p className="text-sm text-[var(--color-text-muted)] mt-0.5">
-            Manage separate mod configurations for different playstyles.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            onClick={() => setImporting(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium
-              border border-[var(--color-border-default)] text-[var(--color-text-secondary)]
-              hover:bg-[var(--color-bg-elevated)] hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
-          >
-            <FileDown size={16} />
-            Import
-          </button>
-          <button
-            onClick={() => setIsCreating(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium
-              bg-[var(--color-accent-primary)] text-[var(--color-on-accent)]
-              hover:bg-[var(--color-accent-primary-hover)] active:scale-[0.98] transition-all cursor-pointer"
-          >
-            <Plus size={16} />
-            New Profile
-          </button>
-        </div>
+    <div>
+      <div className="bar">
+        <p className="flex-1 min-w-60 text-[13px] text-[var(--color-text-secondary)]">
+          Manage separate mod configurations for different playstyles.
+        </p>
+        <button onClick={() => setImporting(true)} className="plank plank-stone plank-small"><FileDown size={14} /> Import</button>
+        <button onClick={() => setIsCreating(true)} className="plank plank-small"><Plus size={14} /> New Profile</button>
+        {isCreating && (
+          <form className="basis-full flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); void handleCreate(); }}>
+            <input
+              className="input flex-1"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Escape") cancelCreate(); }}
+              placeholder="Profile name..."
+              aria-label="Profile name"
+              autoFocus
+            />
+            <span className="text-[13px] text-[var(--color-text-muted)]">Thunderstore + Hexium</span>
+            <button type="submit" disabled={!newName.trim()} className="plank plank-small"><Check size={14} /> Create</button>
+            <button type="button" onClick={cancelCreate} aria-label="Cancel" className="tool"><X size={16} /></button>
+          </form>
+        )}
       </div>
 
       {sharing && <ShareProfile profile={sharing} onClose={() => setSharing(null)} />}
@@ -160,162 +134,43 @@ export default function ProfileManager() {
         />
       )}
 
-      {/* Create form */}
-      {isCreating && (
-        <div className="flex items-center gap-2 mb-4 p-3 rounded-lg border border-[var(--color-accent-primary)]/30 bg-[var(--color-accent-primary)]/5">
-          <span className="text-xs">Thunderstore + Hexium</span>
-          <input
-            type="text"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") handleCreate();
-              if (e.key === "Escape") {
-                setIsCreating(false);
-                setNewName("");
-              }
-            }}
-            placeholder="Profile name..."
-            autoFocus
-            className="flex-1 px-3 py-1.5 rounded-md text-sm
-              bg-[var(--color-bg-input)] border border-[var(--color-border-default)]
-              text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)]
-              focus:outline-none focus:border-[var(--color-accent-primary)]"
-          />
-          <button
-            onClick={handleCreate}
-            disabled={!newName.trim()}
-            className="p-2 rounded-md bg-[var(--color-accent-primary)] text-[var(--color-on-accent)]
-              hover:bg-[var(--color-accent-primary-hover)] disabled:opacity-50 transition-colors cursor-pointer"
-          >
-            <Check size={16} />
-          </button>
-          <button
-            onClick={() => {
-              setIsCreating(false);
-              setNewName("");
-            }}
-            className="p-2 rounded-md text-[var(--color-text-muted)] hover:bg-[var(--color-bg-card)] transition-colors cursor-pointer"
-          >
-            <X size={16} />
-          </button>
-        </div>
-      )}
-
-      {/* Profile list */}
-      <div className="space-y-2">
+      <ul>
         {profiles.map((profile) => {
           const isActive = profile.name === activeProfile;
-          const isDeleting = deletingProfile === profile.name;
-
           return (
-            <div
-              key={profile.name}
-              className={`flex items-center gap-4 p-4 rounded-lg border transition-all
-                ${
-                  isActive
-                    ? "border-[var(--color-accent-primary)]/30 bg-[var(--color-accent-primary)]/5"
-                    : "border-[var(--color-border-subtle)] bg-[var(--color-bg-card)] hover:bg-[var(--color-bg-card-hover)]"
-                }
-              `}
-            >
-              <div
-                className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0
-                  ${
-                    isActive
-                      ? "bg-[var(--color-accent-primary)]/15"
-                      : "bg-[var(--color-bg-input)]"
-                  }
-                `}
-              >
-                <User
-                  size={18}
-                  className={
-                    isActive
-                      ? "text-[var(--color-accent-primary)]"
-                      : "text-[var(--color-text-muted)]"
-                  }
-                />
+            <li key={profile.name} aria-current={isActive || undefined} className="profile row">
+              <div className="min-w-0 flex-1">
+                <h3 className="flex items-baseline gap-2.5">
+                  <span className="mod-name truncate text-[20px]!">{profile.name}</span>
+                  {isActive && <span className="tag text-[var(--color-accent-primary)]!">ACTIVE</span>}
+                </h3>
+                <p className="truncate text-[13px] text-[var(--color-text-muted)]">
+                  {plural(profile.mods.length, "mod")} · Updated {formatDate(profile.updated_at)} · Thunderstore + Hexium
+                </p>
               </div>
-
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <h4 className="text-sm font-semibold text-[var(--color-text-primary)]">
-                    {profile.name}
-                  </h4>
-                  <span className="text-xs text-[var(--color-text-muted)]">Thunderstore + Hexium</span>
-                  {isActive && (
-                    <span className="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-[var(--color-accent-primary)]/20 text-[var(--color-accent-primary)]">
-                      Active
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-3 mt-0.5 text-xs text-[var(--color-text-muted)]">
-                  <span className="flex items-center gap-1">
-                    <Package size={11} />
-                    {profile.mods.length} mods
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <Clock size={11} />
-                    Updated {formatDate(profile.updated_at)}
-                  </span>
-                </div>
-              </div>
-
-              <button
-                onClick={() => setSharing(profile)}
-                aria-label={`Share ${profile.name}`}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium
-                  border border-[var(--color-border-default)] text-[var(--color-text-secondary)]
-                  hover:bg-[var(--color-bg-elevated)] hover:text-[var(--color-text-primary)]
-                  transition-colors cursor-pointer"
-              >
-                <Share2 size={13} />
-                Share
-              </button>
-
               {!isActive && (
-                <button
-                  onClick={() => handleSwitch(profile.name)}
-                  className="px-3 py-1.5 rounded-md text-xs font-medium
-                    border border-[var(--color-border-default)] text-[var(--color-text-secondary)]
-                    hover:bg-[var(--color-bg-elevated)] hover:text-[var(--color-text-primary)]
-                    transition-colors cursor-pointer"
-                >
-                  Switch
-                </button>
+                <button onClick={() => handleSwitch(profile.name)} aria-label={`Switch to ${profile.name}`} className="plank plank-stone plank-small">Switch</button>
               )}
-
-              {!isActive && (
+              <button onClick={() => setSharing(profile)} aria-label={`Share ${profile.name}`} className="plank plank-stone plank-small">
+                <Share2 size={13} /> Share
+              </button>
+              {isActive ? <span className="w-7" /> : (
                 <button
                   onClick={() => handleDelete(profile.name)}
-                  disabled={isDeleting}
-                  className="p-2 rounded-lg text-[var(--color-text-muted)] hover:text-[var(--color-error)] hover:bg-[var(--color-error)]/10
-                    transition-colors disabled:opacity-50 cursor-pointer"
+                  disabled={deletingProfile === profile.name}
                   title="Delete profile"
+                  aria-label={`Delete ${profile.name}`}
+                  className="tool tool-danger"
                 >
                   <Trash2 size={16} />
                 </button>
               )}
-            </div>
+            </li>
           );
         })}
-      </div>
+      </ul>
 
-      {profiles.length === 0 && (
-        <div className="flex flex-col items-center justify-center py-16 text-center">
-          <User
-            size={48}
-            className="text-[var(--color-text-muted)] mb-4"
-          />
-          <h3 className="text-lg font-semibold text-[var(--color-text-secondary)] mb-1">
-            No profiles
-          </h3>
-          <p className="text-sm text-[var(--color-text-muted)]">
-            Create a profile to get started.
-          </p>
-        </div>
-      )}
+      {profiles.length === 0 && <Nothing title="No profiles">Create a profile to get started.</Nothing>}
     </div>
   );
 }

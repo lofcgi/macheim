@@ -1,31 +1,16 @@
-import { memo, useEffect, useMemo, useState } from "react";
-import { ChevronDown } from "lucide-react";
-import ModCard from "./ModCard";
+import { useEffect, useMemo } from "react";
 import ModSearch from "./ModSearch";
+import ModShelf from "./ModShelf";
 import { GridSkeleton } from "../common/LoadingSkeleton";
+import Nothing from "../common/Nothing";
 import { useModStore } from "../../store/modStore";
 import { loadCatalog } from "../../lib/catalog";
 import CatalogStatus from "./CatalogStatus";
-import type { ThunderstorePackage } from "../../lib/types";
-
-const PAGE_SIZE = 48;
-
-/** One page of the list in a grid of its own, so the others are left alone when an icon or a new page loads. */
-const Page = memo(function Page({ all, from }: { all: ThunderstorePackage[]; from: number }) {
-  return (
-    <div className="shelf">
-      {all.slice(from, from + PAGE_SIZE).map((pkg) => (
-        <ModCard key={`${pkg.source}:${pkg.full_name}`} pkg={pkg} />
-      ))}
-    </div>
-  );
-});
 
 export default function ModGrid() {
   const packages = useModStore((s) => s.packages);
   const isLoading = useModStore((s) => s.isLoadingPackages);
   const failed = useModStore((s) => s.packageError !== null);
-  const [displayCount, setDisplayCount] = useState(PAGE_SIZE);
 
   useEffect(() => {
     if (useModStore.getState().packages.length === 0) void loadCatalog();
@@ -40,42 +25,24 @@ export default function ModGrid() {
     () => useModStore.getState().getFilteredPackages(),
     [packages, searchQuery, sourceFilter, sortBy, sortDirection]
   );
-  useEffect(() => {
-    setDisplayCount(PAGE_SIZE);
-  }, [searchQuery, sourceFilter, sortBy, sortDirection]);
-
-  const pages = Array.from({ length: Math.ceil(Math.min(displayCount, filtered.length) / PAGE_SIZE) }, (_, i) => i * PAGE_SIZE);
-  const hasMore = displayCount < filtered.length;
-  const loadingFirst = isLoading && packages.length === 0;
 
   return (
     <div>
-      <ModSearch />
+      <ModSearch
+        label="Search mods"
+        query={searchQuery}
+        onQuery={useModStore.getState().setSearchQuery}
+        sort={sortBy}
+        onSort={useModStore.getState().setSortBy}
+      />
       <CatalogStatus />
 
-      {loadingFirst ? (
+      {isLoading && packages.length === 0 ? (
         <GridSkeleton count={20} />
-      ) : failed && packages.length === 0 ? null : filtered.length === 0 ? (
-        <div className="flex flex-col items-center py-16 px-6 text-center">
-          <i className="goat" aria-hidden="true" />
-          <h3 className="mt-4 mb-1 text-[34px] leading-none font-carved">No mods found</h3>
-          <p className="text-sm text-[var(--color-text-secondary)]">
-            Try adjusting your search or refresh the package list.
-          </p>
-        </div>
-      ) : (
-        <>
-          {pages.map((from) => <Page key={from} all={filtered} from={from} />)}
-
-          {hasMore && (
-            <div className="flex justify-center py-5">
-              <button onClick={() => setDisplayCount((c) => c + PAGE_SIZE)} className="plank plank-stone">
-                <ChevronDown size={16} />
-                Load More ({(filtered.length - displayCount).toLocaleString()} remaining)
-              </button>
-            </div>
-          )}
-        </>
+      ) : filtered.length > 0 ? (
+        <ModShelf mods={filtered} view={`${searchQuery}|${sourceFilter}|${sortBy}|${sortDirection}`} />
+      ) : failed && packages.length === 0 ? null : (
+        <Nothing title="No mods found">Try adjusting your search or refresh the package list.</Nothing>
       )}
     </div>
   );

@@ -74,7 +74,7 @@ export function ShaderHelperBanner() {
     <div
       role="region"
       aria-label="Recommended mod"
-      className="flex items-center gap-4 px-5 py-2.5 text-sm border-b border-[var(--color-border-subtle)] bg-[#3a2f1c]"
+      className="strip"
     >
       <Paintbrush size={18} className="shrink-0 text-[var(--color-accent-amber)]" />
       <p className="flex-1 min-w-0 text-[var(--color-text-secondary)]">
@@ -108,10 +108,10 @@ export function ShaderHelperCard() {
 
   let state = null;
   if (error) {
-    state = <p role="alert" className="text-sm text-[var(--color-error)] break-words">{error}</p>;
+    state = <p role="alert" className="problem">{error}</p>;
   } else if (loaded && mod) {
     state = (
-      <p role="status" className="text-sm">
+      <p role="status" className="text-[var(--color-text-primary)]">
         {mod.enabled
           ? `ShaderHelperForMac ${mod.version} is installed in this profile.`
           : `ShaderHelperForMac ${mod.version} is installed but turned off. Turn it on in Installed Mods if modded items look pink.`}
@@ -120,28 +120,28 @@ export function ShaderHelperCard() {
     );
   } else if (loaded && appleSilicon) {
     state = (
-      <div className="flex items-center justify-between gap-4">
-        <p role="status" className="text-sm"><strong>Recommended.</strong> This profile doesn't have it yet.</p>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p role="status" className="text-[var(--color-text-primary)]"><strong>Recommended.</strong> This profile doesn't have it yet.</p>
         <InstallButton />
       </div>
     );
   } else if (loaded && appleSilicon === false) {
-    state = <p role="status" className="text-sm">Macheim only recommends it on Apple Silicon, where it was tested. You can still install it from Browse Mods.</p>;
+    state = <p role="status" className="text-[var(--color-text-primary)]">Macheim only recommends it on Apple Silicon, where it was tested. You can still install it from Browse Mods.</p>;
   }
 
   return (
-    <section className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-card)] p-5 space-y-3">
-      <h4 className="font-semibold flex items-center gap-2">
-        <Paintbrush size={18} className="text-[var(--color-accent-amber)]" /> ShaderHelperForMac
-      </h4>
-      <p className="text-sm text-[var(--color-text-secondary)]">
-        Many Valheim mods only include Windows shaders, so their items and effects show up solid pink on a Mac.
-        ShaderHelperForMac, a separate mod by DrummerCraig, swaps those shaders while the game runs. It can't fix every mod.
-      </p>
-      {state}
-      <p className="text-xs text-[var(--color-text-muted)]">
-        It is downloaded from Thunderstore into this profile like any other mod. Update it, turn it off or remove it in Installed Mods.
-      </p>
+    <section className="setting">
+      <h3>ShaderHelperForMac</h3>
+      <div className="space-y-3">
+        <p>
+          Many Valheim mods only include Windows shaders, so their items and effects show up solid pink on a Mac.
+          ShaderHelperForMac, a separate mod by DrummerCraig, swaps those shaders while the game runs. It can't fix every mod.
+        </p>
+        {state}
+        <p className="text-[13px] text-[var(--color-text-muted)]">
+          It is downloaded from Thunderstore into this profile like any other mod. Update it, turn it off or remove it in Installed Mods.
+        </p>
+      </div>
     </section>
   );
 }

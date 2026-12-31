@@ -10,6 +10,7 @@ import { loadCatalog } from "../../lib/catalog";
 import type { InstalledMod } from "../../lib/types";
 import { ShaderHelperBanner } from "../compatibility/ShaderHelper";
 import InstallFile from "./InstallFile";
+import Camp from "../common/Camp";
 import AbandonedMods from "./AbandonedMods";
 import {
   getInstalledMods,
@@ -179,10 +180,7 @@ export default function InstalledModList() {
   if (installedMods.length === 0) {
     return (
       <div className="camp h-full p-10">
-        <div className="scene" aria-hidden="true">
-          <img src="/art/camp-dark.webp" alt="" /><img className="lit" src="/art/camp-lit.webp" alt="" />
-          <i className="fire" /><i className="goat goat-sleep" />
-        </div>
+        <Camp asleep />
         <h3 className="mb-3 text-[52px] leading-none font-carved">No mods installed</h3>
         <p className="mb-4 max-w-sm text-base text-[var(--color-text-primary)]">
           Go to Browse Mods or Modpacks to install some.

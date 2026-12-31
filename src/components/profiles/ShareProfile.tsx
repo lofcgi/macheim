@@ -5,7 +5,7 @@ import type { Profile, ProfileExportPreview } from "../../lib/types";
 import { createProfileCode, exportProfile, previewProfileExport } from "../../lib/tauri";
 import { formatSize, plural } from "../../lib/format";
 import { useAppStore } from "../../store/appStore";
-import SidePanel, { listBox, noteBox, primaryButton, secondaryButton } from "../common/SidePanel";
+import SidePanel from "../common/SidePanel";
 
 type SharedFile = ProfileExportPreview["files"][number];
 
@@ -107,15 +107,15 @@ export default function ShareProfile({ profile, onClose }: { profile: Profile; o
         onClose={onClose}
         footer={
           <>
-            <button className={secondaryButton} onClick={onClose}>Close</button>
-            <button className={primaryButton} onClick={() => void copyCode()}>{copied ? "Copied" : "Copy code"}</button>
+            <button className="plank plank-stone" onClick={onClose}>Close</button>
+            <button className="plank" onClick={() => void copyCode()}>{copied ? "Copied" : "Copy code"}</button>
           </>
         }
       >
         <p>Send this code to your friends. They enter it in Macheim, r2modman, Thunderstore Mod Manager or Gale, under Import.</p>
-        <p className="select-text break-all rounded-lg bg-[var(--color-bg-input)] p-3 font-mono text-[var(--color-text-primary)]">{code}</p>
+        <p className="code text-sm">{code}</p>
         <p>Codes stop working after some time. Save a file if you want to keep the profile.</p>
-        {error && <p role="alert" className="text-[var(--color-error)] break-words">{error}</p>}
+        {error && <p role="alert" className="problem">{error}</p>}
       </SidePanel>
     );
   }
@@ -138,12 +138,12 @@ export default function ShareProfile({ profile, onClose }: { profile: Profile; o
       busy={saving !== null}
       footer={
         <>
-          <button className={secondaryButton} onClick={onClose} disabled={saving !== null}>Cancel</button>
-          <button className={secondaryButton} onClick={() => void handleCode()} disabled={!preview || preview.mods === 0 || saving !== null}>
+          <button className="plank plank-stone" onClick={onClose} disabled={saving !== null}>Cancel</button>
+          <button className="plank plank-stone" onClick={() => void handleCode()} disabled={!preview || preview.mods === 0 || saving !== null}>
             {saving === "code" && <Loader2 size={15} className="animate-spin" />}
             Make a code…
           </button>
-          <button className={primaryButton} onClick={handleSave} disabled={!preview || preview.mods === 0 || saving !== null}>
+          <button className="plank" onClick={handleSave} disabled={!preview || preview.mods === 0 || saving !== null}>
             {saving === "file" && <Loader2 size={15} className="animate-spin" />}
             Save file…
           </button>
@@ -155,7 +155,7 @@ export default function ShareProfile({ profile, onClose }: { profile: Profile; o
         themselves are not in it: your friend's Macheim downloads them. The file is in the format of r2modman and
         Gale, so friends on Windows can use it too. A code does the same through Thunderstore's server.
       </p>
-      {error && <p role="alert" className="text-[var(--color-error)] break-words">{error}</p>}
+      {error && <p role="alert" className="problem">{error}</p>}
       {!preview && !error && <p className="flex items-center gap-2"><Loader2 size={15} className="animate-spin" /> Checking the settings files…</p>}
       {preview && (
         <>
@@ -170,8 +170,8 @@ export default function ShareProfile({ profile, onClose }: { profile: Profile; o
           )}
 
           {preview.files.length > 0 && (
-            <div className={noteBox}>
-              <p className="flex gap-2 font-medium"><AlertTriangle size={16} className="mt-0.5 shrink-0 text-[var(--color-warning)]" /> Settings can hold private things</p>
+            <div className="note">
+              <p className="flex gap-2 font-semibold"><AlertTriangle size={16} className="mt-0.5 shrink-0 text-[var(--color-warning)]" /> Settings can hold private things</p>
               <p className="mt-1 text-[var(--color-text-secondary)]">
                 Server passwords, keys or folder names from your Mac may be in these files, and anyone who gets the
                 file can read them. Macheim looks for the common ones but can miss some. Untick what you don't want to share.
@@ -181,21 +181,21 @@ export default function ShareProfile({ profile, onClose }: { profile: Profile; o
 
           {flagged.length > 0 && (
             <section>
-              <h3 className="mb-2 font-medium text-[var(--color-text-primary)]">Check these first (not included unless you tick them)</h3>
-              <div className={listBox}>{flagged.map(fileRow)}</div>
+              <h3 className="mb-2">Check these first (not included unless you tick them)</h3>
+              <div className="list">{flagged.map(fileRow)}</div>
             </section>
           )}
 
           {groups.length > 0 && (
             <section>
               <div className="mb-2 flex items-center justify-between">
-                <h3 className="font-medium text-[var(--color-text-primary)]">Settings</h3>
+                <h3>Settings</h3>
                 <span className="flex gap-3 text-xs">
-                  <button className="underline cursor-pointer" onClick={() => tick(groups.flatMap(([, files]) => files), true)}>Tick all</button>
-                  <button className="underline cursor-pointer" onClick={() => setTicked(new Set())}>Untick all</button>
+                  <button className="link" onClick={() => tick(groups.flatMap(([, files]) => files), true)}>Tick all</button>
+                  <button className="link" onClick={() => setTicked(new Set())}>Untick all</button>
                 </span>
               </div>
-              <div className={listBox}>
+              <div className="list">
                 {groups.map(([folder, files]) => {
                   const count = files.filter((f) => ticked.has(f.path)).length;
                   const isOpen = open === folder;
@@ -225,7 +225,7 @@ export default function ShareProfile({ profile, onClose }: { profile: Profile; o
 
           {preview.left_out.length > 0 && (
             <details>
-              <summary className="cursor-pointer">{plural(preview.left_out.length, "file")} always left out (programs, caches, loader settings)</summary>
+              <summary className="link">{plural(preview.left_out.length, "file")} always left out (programs, caches, loader settings)</summary>
               <ul className="mt-2 space-y-1 text-xs">
                 {preview.left_out.map((f) => <li key={f.path} className="break-all">{f.path}: {f.reason}</li>)}
               </ul>

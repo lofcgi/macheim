@@ -115,6 +115,7 @@
   .plank-stone { --board: #2c4145; --top: #3d575c; --under: #0f191b; color: var(--color-text-primary); }
   .plank-stone:hover:not(:disabled) { --board: #385257; --top: #4f6d72; }
   .plank-small { padding: 2px 9px 4px; min-height: 24px; font-size: 15px; }
+  .plank-danger { color: var(--color-error); }
   .plank-big { width: calc(100% - 4px); padding: 8px 12px 11px; font-size: 19px; }
 
   /* A quiet square for a row's side actions. */
@@ -152,6 +153,26 @@
   .about summary::-webkit-details-marker { display: none; }
   .about p { position: absolute; right: 20px; top: calc(100% - 4px); width: 380px; padding: 14px 16px; line-height: 1.5; background: var(--color-bg-elevated); box-shadow: 0 0 0 2px var(--color-border-default), 0 14px 30px #0009; }
 
+  /* ---------- text, boxes and forms ---------- */
+  .link { font-size: 13px; color: var(--color-text-secondary); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .link:hover { color: var(--color-text-primary); }
+  .small { font-size: 13px; }
+  .problem { color: var(--color-error); overflow-wrap: anywhere; }
+  .note { padding: 11px 14px; color: var(--color-text-primary); background: #3a2f1c; border-left: 4px solid var(--color-warning); }
+  .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 9px 20px; font-size: 14px; color: var(--color-text-primary); background: #3a2f1c; border-bottom: 1px solid #5d4a28; }
+  .list { background: var(--color-bg-card); box-shadow: inset 0 0 0 1px var(--color-border-subtle); }
+  .list > * + * { border-top: 1px solid var(--color-border-subtle); }
+  .code { padding: 7px 11px; font: 12.5px/1.5 ui-monospace, Menlo, monospace; color: var(--color-text-primary); background: var(--color-bg-input); overflow-wrap: anywhere; user-select: text; }
+  .input { height: 32px; padding: 0 10px; font-size: 14px; color: var(--color-text-primary); background: var(--color-bg-input); box-shadow: inset 0 0 0 1px #6b8386; outline: none; }
+  .input:focus { box-shadow: inset 0 0 0 2px var(--color-accent-primary-hover); }
+  .input::placeholder { color: var(--color-text-muted); opacity: 1; }
+  .input:disabled { opacity: .6; }
+  .toast { display: flex; align-items: flex-start; gap: 10px; padding: 11px 14px; background: var(--color-bg-elevated); border-left: 4px solid; box-shadow: 0 0 0 1px var(--color-border-default), 0 10px 26px #0009; animation: slideIn .25s ease-out; }
+
+  /* A board that slides in from the right, over the list. */
+  .side { position: fixed; inset: 0 0 0 auto; z-index: 50; display: flex; flex-direction: column; width: min(36rem, 100%); background: var(--color-bg-primary); border-left: 3px solid #5a432d; box-shadow: -18px 0 40px #0008; outline: none; animation: slideInRight .2s ease-out; }
+  .side h3 { font: 600 18px/1.25 var(--font-display); color: var(--color-text-primary); }
+
   /* ---------- the menu ---------- */
   .wall { border-right: 3px solid #5a432d; background: linear-gradient(#150e09c4, #150e09ac), url(/art/planks.png) 0 0 / 576px auto #2b221c; image-rendering: pixelated; }
   .menu { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; }
@@ -173,6 +194,8 @@
   .shelf .row { display: flex; align-items: center; gap: 12px; height: 68px; padding: 0 16px 0 20px; cursor: pointer; }
   .facts { display: grid; grid-template-columns: 58px minmax(52px, auto) minmax(0, 1fr); column-gap: 10px; font-size: 12px; line-height: 16px; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
 
+  .facts-pack { grid-template-columns: 54px 36px 80px minmax(0, 1fr); column-gap: 8px; }
+
   .ledger { container: ledger / inline-size; }
   .ledger .row, .ledger .head { display: grid; grid-template-columns: 28px minmax(0, 7fr) 152px minmax(0, 6fr) 38px 28px; align-items: center; column-gap: 14px; padding: 0 20px; }
   .ledger .row { height: 40px; }
@@ -187,6 +210,29 @@
     .ledger .row > .what { grid-area: 1 / 2; align-self: end; }
     .ledger .row > .who { grid-area: 2 / 2; align-self: start; }
   }
+
+  .profile { display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 8px 20px; }
+  .profile[aria-current] { box-shadow: inset 4px 0 var(--color-accent-primary); }
+
+  .pick { display: block; width: 100%; padding: 7px 16px 8px 20px; font-size: 13px; text-align: left; color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border-subtle); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  .pick:hover { color: var(--color-text-primary); background: var(--color-bg-card); }
+  .pick:focus-visible, .entry :focus-visible { outline-offset: -2px; }
+  .pick[aria-current] { color: var(--color-text-primary); background: var(--color-bg-elevated); box-shadow: inset 4px 0 var(--color-accent-primary); }
+  .entry { display: grid; grid-template-columns: minmax(0, 1fr) clamp(150px, 30%, 260px); align-items: start; gap: 4px 20px; padding: 9px 20px 10px; font-size: 14px; border-bottom: 1px solid var(--color-border-subtle); }
+
+  /* Settings: names on the left, so a page can be skimmed. */
+  .settings { container: settings / inline-size; }
+  .setting { display: grid; grid-template-columns: 200px minmax(0, 620px); gap: 6px 28px; padding: 18px 20px 20px; font-size: 14px; line-height: 1.5; color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border-subtle); }
+  .setting > h3 { font: 600 19px/1.25 var(--font-display); color: var(--color-text-primary); }
+  .setting dd { color: var(--color-text-primary); }
+  @container settings (width < 720px) { .setting { grid-template-columns: minmax(0, 1fr); } }
+
+  /* ---------- first setup ---------- */
+  .setup-title { font: 34px/1.05 var(--font-carved); color: var(--color-text-primary); }
+  .pegs { display: flex; gap: 8px; margin: 20px 0 14px; }
+  .pegs i { width: 44px; height: 8px; background: #5a432d; }
+  .pegs i[data-state="now"] { background: var(--color-accent-primary); }
+  .pegs i[data-state="done"] { background: var(--color-success); }
 
   /* ---------- pictures, for places without a list ---------- */
   .goat { --w: 84; --n: 10; --img: url(/art/goat-idle.png); display: block; width: calc(var(--px) * var(--w)); height: calc(var(--px) * 76); background: var(--img) 0 0 / calc(var(--px) * var(--w) * var(--n)) 100% no-repeat; image-rendering: pixelated; animation: strip 2.2s steps(10) infinite; pointer-events: none; --px: 2px; }
@@ -203,6 +249,11 @@
   .camp .goat { position: absolute; left: calc(var(--px) * 338); top: calc(var(--px) * 233); }
 }
 
+@keyframes fadeIn { from { opacity: 0; } }
+@keyframes slideIn { from { opacity: 0; transform: translateX(20px); } }
+@keyframes slideInRight { from { transform: translateX(100%); } }
+@keyframes slideUp { from { transform: translateY(100%); opacity: 0; } }
+@keyframes indeterminate { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 @keyframes strip { to { background-position-x: calc(var(--px) * var(--w) * var(--n) * -1); } }
 @keyframes leaves { from { transform: translateX(-100%); } to { transform: translateX(260px); } }
 @keyframes flicker { 0%, 100% { opacity: 1; } 9% { opacity: .93; } 17% { opacity: .99; } 31% { opacity: .9; } 38% { opacity: .97; } 52% { opacity: .94; } 63% { opacity: 1; } 77% { opacity: .91; } 84% { opacity: .98; } }
