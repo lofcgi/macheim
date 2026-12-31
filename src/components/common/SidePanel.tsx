@@ -10,7 +10,7 @@ interface SidePanelProps {
   children: ReactNode;
 }
 
-const FOCUSABLE = "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), summary, [tabindex='0']";
+const FOCUSABLE = ":is(a[href], button, input, select, summary, [tabindex='0']):not(:disabled)";
 
 export default function SidePanel({ title, onClose, busy = false, footer, children }: SidePanelProps) {
   const panel = useRef<HTMLDivElement>(null);

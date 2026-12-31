@@ -185,7 +185,8 @@ fn versions_with_more_than_three_numbers_survive() {
     let mods = [installed("Pre", "0.1.34-alpha.1", Some(CatalogSource::Hexium)), installed("Plain", "0.1.34", None)];
     let list = list_file("A", &mods, &[]).unwrap();
     let value: serde_json::Value = serde_json::from_slice(&list).unwrap();
-    assert_eq!(value["mods"][1]["version"], serde_json::json!({"major": 0, "minor": 1, "patch": 34}));
+    assert_eq!(value["mods"][1]["version"], serde_json::json!({"major": 0, "minor": 1, "patch": 34, "pre": "alpha.1"}));
+    assert_eq!(value["mods"][2]["version"], serde_json::json!({"major": 0, "minor": 1, "patch": 34}));
     assert!(value["mods"][2].get("fullVersion").is_none());
     let versions: Vec<_> = read_list(&list).unwrap().1.into_iter().map(|m| m.version).collect();
     assert_eq!(versions, ["0.1.34-alpha.1", "0.1.34"]);
@@ -211,9 +212,9 @@ fn reads_files_from_r2modman_and_gale() {
     assert_eq!(r2modman.configs.keys().collect::<Vec<_>>(), ["sub/a.cfg"]);
     assert_eq!(r2modman.left_out.len(), 2);
 
-    let gale = "profileName: Friends\ncommunity: valheim\nignoredUpdates: []\nmods:\n- name: Team-Hex\n  versionNumber:\n    major: 3\n    minor: 0\n    patch: 0\n  enabled: true\n  source: Hexium\n";
+    let gale = "profileName: Friends\ncommunity: valheim\nignoredUpdates: []\nmods:\n- name: Team-Hex\n  versionNumber:\n    major: 3\n    minor: 0\n    patch: 0\n    pre: beta.1\n  enabled: true\n  source: Hexium\n";
     let gale = read_archive(&archive(&[("export.r2x", gale.as_bytes()), ("BepInEx/config/b.yml", b"b")])).unwrap();
-    assert_eq!(gale.mods[0].source, Some(CatalogSource::Hexium));
+    assert_eq!((gale.mods[0].source, gale.mods[0].version.as_str()), (Some(CatalogSource::Hexium), "3.0.0-beta.1"));
     assert_eq!(gale.configs.keys().collect::<Vec<_>>(), ["b.yml"]);
 }
 
