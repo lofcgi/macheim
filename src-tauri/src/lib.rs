@@ -143,8 +143,6 @@ pub fn run() {
             commands::launch::launch_modded,
             commands::launch::launch_vanilla,
             commands::launch::native_launch_available,
-            commands::compatibility::get_compatibility,
-            commands::compatibility::apply_compatibility,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

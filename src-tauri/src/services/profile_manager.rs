@@ -1,5 +1,5 @@
 use super::{
-    compatibility::{atomic_write, reject_symlink_ancestors, MANAGED_DIR},
+    compatibility::{atomic_write, reject_symlink_ancestors, remove_retired_patch, RETIRED_PATCH_DIR},
     thunderstore_client,
 };
 use crate::error::{AppError, AppResult};
@@ -132,6 +132,7 @@ pub fn set_active_profile(name: &str, root: &Path) -> AppResult<()> {
 /// Legacy releases had no active marker. Preserve ambiguous live files in a new
 /// recovery profile instead of importing another profile's contents into Default.
 pub fn initialize_game_profile(root: &Path) -> AppResult<String> {
+    remove_retired_patch(root);
     if let Ok(name) = std::fs::read_to_string(root.join(ACTIVE_MARKER)) {
         let name = name.trim();
         if load_profile(name).is_ok() {
@@ -226,7 +227,7 @@ fn known_live_mods(profiles: &[Profile], bepinex: &Path) -> AppResult<Vec<Instal
 }
 fn register_manual_mods(profile: &mut Profile, bepinex: &Path) -> AppResult<Vec<String>> {
     let mut tracked: HashSet<_> = profile.mods.iter().map(|m| m.full_name.clone()).collect();
-    profile.mods.retain(|m| m.full_name != MANAGED_DIR);
+    profile.mods.retain(|m| m.full_name != RETIRED_PATCH_DIR);
     let mut added = Vec::new();
     for (dir, enabled) in [("plugins", true), ("plugins_disabled", false)] {
         let path = bepinex.join(dir);
@@ -237,7 +238,7 @@ fn register_manual_mods(profile: &mut Profile, bepinex: &Path) -> AppResult<Vec<
             let entry = entry?;
             let name = entry.file_name().to_string_lossy().into_owned();
             let ty = entry.file_type()?;
-            if name.starts_with('.') || name == MANAGED_DIR || tracked.contains(&name) {
+            if name.starts_with('.') || name == RETIRED_PATCH_DIR || tracked.contains(&name) {
                 continue;
             }
             if !(ty.is_dir()

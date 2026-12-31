@@ -29,13 +29,7 @@ pub async fn launch_modded(
     };
 
     let game_root = game_detector::get_valheim_root(&game_path);
-    let name = state
-        .lock()
-        .map_err(|e| AppError::Profile(e.to_string()))?
-        .active_profile
-        .clone();
-    let profile = crate::services::profile_manager::load_profile(&name)?;
-    crate::services::compatibility::reconcile(&profile, &game_root)?;
+    crate::services::compatibility::remove_retired_patch(&game_root);
     launcher::launch_modded(&game_path, &game_root, native)
 }
 

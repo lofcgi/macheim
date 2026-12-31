@@ -35,8 +35,6 @@ chrono = { version = "0.4", features = ["serde"] }
 semver = { version = "1", features = ["serde"] }
 plist = "1"
 regex = "1"
-sha2 = "0.10"
-hex = "0.4"
 tempfile = "3"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
@@ -44,3 +42,6 @@ futures-util = "0.3"
 flate2 = "1"
 tauri-plugin-updater = "~2.12"
 tauri-plugin-process = "~2.3"
+
+[dev-dependencies]
+sha2 = "0.10"

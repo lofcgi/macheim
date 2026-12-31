@@ -224,7 +224,6 @@ async fn change_versions(
         thunderstore_client::download_mod(&url).await
     })
     .await?;
-    crate::services::compatibility::reconcile(&profile, stage.path())?;
     crate::services::launcher::ensure_game_stopped()?;
     let recovery = tempfile::Builder::new()
         .prefix(".macheim-update-recovery-")

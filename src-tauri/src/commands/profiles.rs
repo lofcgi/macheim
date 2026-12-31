@@ -60,6 +60,8 @@ pub async fn switch_profile(
     if let Some(game_path) = &game_path {
         let game_root = game_detector::get_valheim_root(game_path);
 
+        // Neither the outgoing nor the incoming profile should keep the retired item patch.
+        crate::services::compatibility::remove_retired_patch(&game_root);
         // Save current profile state first
         {
             let state = state
@@ -71,14 +73,8 @@ pub async fn switch_profile(
 
         // Switch to new profile
         profile_manager::switch_profile(&name, &game_root)?;
-        let result = (|| {
-            crate::services::compatibility::reconcile(
-                &profile_manager::load_profile(&name)?,
-                &game_root,
-            )?;
-            profile_manager::set_active_profile(&name, &game_root)
-        })();
-        if let Err(error) = result {
+        crate::services::compatibility::remove_retired_patch(&game_root);
+        if let Err(error) = profile_manager::set_active_profile(&name, &game_root) {
             profile_manager::switch_profile(&current_profile, &game_root)?;
             profile_manager::set_active_profile(&current_profile, &game_root)?;
             return Err(error);
