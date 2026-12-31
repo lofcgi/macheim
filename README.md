@@ -28,6 +28,7 @@ A native macOS mod manager for [Valheim](https://store.steampowered.com/app/8929
 - **One-click mod install** - Automatic dependency resolution using topological sort
 - **Modpack support** - Install entire modpacks with all dependencies in one click
 - **Profile management** - Create and switch profiles; remember the active profile across restarts and preserve manual mods
+- **Share a profile** - Save your mod list, exact versions and chosen settings as one file, or import one from Macheim, r2modman or Gale as a new profile
 - **Mac Compatibility** - On Apple Silicon, recommends the ShaderHelperForMac mod for pink items and installs it in one click if you want it
 - **BepInEx config editor** - Edit mod configuration files directly in the app
 - **Backup & restore** - Back up profile metadata and configs (not mod binaries or worlds); restore into a separate profile
@@ -89,6 +90,7 @@ third-party DLLs are redistributed.
 - BepInEx is installed once through Setup, independently of catalog browsing. Mixed sources do not guarantee compatibility between arbitrary mods or with a server's modpack.
 - **Installed Mods → Check updates** fetches current catalog data. Updates are opt-in, one mod at a time; match your server/modpack's requirements first. A dependency that is too old or disabled must be addressed first.
 - A mod's details now include **Version to install**, including older releases. Open them from Browse Mods, or with **Change version** on an installed mod. Version changes stage the profile before replacing live files and preserve existing configuration and disabled state. Keep independent backups of saves and manually installed mods.
+- **Keep version** on an installed mod leaves it out of update checks and **Update all** until you choose **Allow updates**. **Change version** still works on it.
 - Catalog errors stay visible with a retry button. BepInEx setup uses a dedicated package lookup instead of waiting for the entire catalog.
 
 See [the 1.2.0 release audit](RELEASE-1.2.0.md) for tested behavior and remaining limitations.
@@ -128,6 +130,30 @@ permission.
 If both versions are installed, Macheim uses the Steam one unless you choose the other in
 **Settings**. Mods that write next to the game app itself can still fail, because the sandbox
 only lets the game write to its own data folder.
+
+## Sharing a profile
+
+**Profiles → Share** saves a `.r2z` file with the mod list, the exact versions, which mods
+are off and the settings files you tick. The mods themselves are not in the file.
+
+- Settings can hold server passwords, keys or folder names from your Mac. Macheim leaves the
+  files where it spots something like that unticked, but it can miss some, so look through the
+  list. Programs, caches and `BepInEx.cfg` are never included.
+- Mods you installed by hand are only named in the file. Your friend has to get them from you.
+
+**Profiles → Import** opens such a file, or a profile code made by r2modman, Thunderstore Mod
+Manager or Gale. It shows the list before anything is downloaded, then makes a new profile
+with the same versions from Thunderstore and Hexium. Your current profile and the game folder
+stay as they are until you switch.
+
+- Mods or versions that neither catalog offers any more are listed, along with the mods that
+  need them.
+- Files that try to write outside the profile, hold links or unpack to more than 100 MB are
+  refused. Anything in them that isn't a settings file is left out.
+- Mods are programs, so import only from people you trust.
+
+The format is the one r2modman and Gale use. They read the list and the settings, but
+r2modman only knows Thunderstore, so it can't download mods that are only on Hexium.
 
 ## Profile and recovery notes
 
