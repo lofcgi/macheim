@@ -120,8 +120,7 @@ struct ListMod {
     source: Option<String>,
     #[serde(default)]
     keep_version: bool,
-    /// Written by Macheim for Hexium versions such as `0.1.34-alpha.1`: the format itself only
-    /// holds three numbers.
+    /// Written by Macheim 1.5.0 for versions such as `0.1.34-alpha.1`. Gale has `pre` for them.
     #[serde(default)]
     full_version: Option<String>,
 }
@@ -131,6 +130,8 @@ struct ListVersion {
     major: u64,
     minor: u64,
     patch: u64,
+    #[serde(default)]
+    pre: Option<String>,
 }
 
 fn enabled_by_default() -> bool {
@@ -342,6 +343,7 @@ fn list_file(name: &str, mods: &[InstalledMod], manual: &[String]) -> AppResult<
             "keepVersion": keep_version,
         });
         if !v.pre.is_empty() || !v.build.is_empty() {
+            entry["version"]["pre"] = v.pre.as_str().into();
             entry["fullVersion"] = v.to_string().into();
         }
         entry
@@ -548,9 +550,10 @@ fn read_list(bytes: &[u8]) -> AppResult<(String, Vec<SharedMod>, Vec<String>)> {
             "hexium" => Some(CatalogSource::Hexium),
             _ => None,
         });
-        let ListVersion { major, minor, patch } = m.version;
+        let ListVersion { major, minor, patch, pre } = m.version;
         let version = m
             .full_version
+            .or_else(|| Some(format!("{major}.{minor}.{patch}-{}", pre?)))
             .and_then(|full| semver::Version::parse(&full).ok())
             .filter(|v| (v.major, v.minor, v.patch) == (major, minor, patch))
             .unwrap_or_else(|| semver::Version::new(major, minor, patch));
