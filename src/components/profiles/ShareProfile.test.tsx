@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { save } from "@tauri-apps/plugin-dialog";
-import { exportProfile, previewProfileExport } from "../../lib/tauri";
+import { confirm, save } from "@tauri-apps/plugin-dialog";
+import { createProfileCode, exportProfile, previewProfileExport } from "../../lib/tauri";
 import ShareProfile from "./ShareProfile";
-vi.mock("../../lib/tauri", () => ({ exportProfile: vi.fn(), previewProfileExport: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ save: vi.fn() }));
+vi.mock("../../lib/tauri", () => ({ createProfileCode: vi.fn(), exportProfile: vi.fn(), previewProfileExport: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ confirm: vi.fn(), save: vi.fn() }));
 const profile = { name: "Viking night", description: "", mods: [], created_at: "", updated_at: "" };
 const file = (path: string, warning: string | null = null) => ({ path, size: 1024, warning });
 const onClose = vi.fn();
@@ -56,4 +56,16 @@ test("canceling the save dialog writes nothing, and a failure stays visible", as
   fireEvent.click(screen.getByText("Save file…"));
   expect((await screen.findByRole("alert")).textContent).toContain("disk full");
   expect(onClose).not.toHaveBeenCalled();
+});
+test("a code is only made after agreeing to the upload", async () => {
+  vi.mocked(confirm).mockResolvedValueOnce(false).mockResolvedValue(true);
+  vi.mocked(createProfileCode).mockResolvedValue("01234567-89ab-cdef-0123-456789abcdef");
+  render(<ShareProfile profile={profile} onClose={onClose} />);
+  await screen.findByText("Settings can hold private things");
+  fireEvent.click(screen.getByText("Make a code…"));
+  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+  expect(createProfileCode).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Make a code…"));
+  await screen.findByText("01234567-89ab-cdef-0123-456789abcdef");
+  expect(createProfileCode).toHaveBeenCalledWith("Viking night", ["EpicLoot/a.json", "EpicLoot/b.json", "mod.cfg"]);
 });

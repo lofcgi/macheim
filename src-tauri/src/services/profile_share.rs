@@ -69,7 +69,7 @@ fn not_shared(path: &str) -> Option<&'static str> {
     }
 }
 
-fn is_text(path: &str) -> bool {
+pub(crate) fn is_text(path: &str) -> bool {
     has_type(path, &TEXT_TYPES)
 }
 
@@ -80,7 +80,7 @@ fn has_type(path: &str, types: &[&str]) -> bool {
 }
 
 /// A program renamed to `something.cfg` is still a program.
-fn looks_like_program(bytes: &[u8]) -> bool {
+pub(crate) fn looks_like_program(bytes: &[u8]) -> bool {
     const MACH_O: [[u8; 4]; 5] = [
         [0xfe, 0xed, 0xfa, 0xce],
         [0xfe, 0xed, 0xfa, 0xcf],
@@ -227,7 +227,7 @@ fn scan_configs(
 }
 
 /// A hint for the person who shares, not a guarantee: the dialog asks them to check the rest.
-fn privacy_warning(text: &str) -> Option<String> {
+pub(crate) fn privacy_warning(text: &str) -> Option<String> {
     // The full pattern is slow on megabytes of game data, so it only runs on lines with a hint.
     static HINT: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?i)passw|passphrase|token|secret|api[ _-]?key|private[ _-]?key|webhook").unwrap()
@@ -269,7 +269,7 @@ fn privacy_warning(text: &str) -> Option<String> {
 }
 
 /// Game data is full of "tokens" with prices and labels, so only a password may be short.
-fn is_secret(key: &str, value: &str) -> bool {
+pub(crate) fn is_secret(key: &str, value: &str) -> bool {
     let flag = ["true", "false", "null", "none"].iter().any(|v| value.eq_ignore_ascii_case(v));
     if value.is_empty() || flag || value.starts_with(['[', '{', '$']) {
         return false;
@@ -319,6 +319,16 @@ pub fn export(profile: &Profile, bepinex: &Path, selected: &[String], target: &P
     temp.as_file().sync_all()?;
     temp.persist(target).map_err(|e| AppError::Io(e.error))?;
     Ok(())
+}
+
+/// The same content as text for Thunderstore's profile codes.
+pub fn code_body(profile: &Profile, bepinex: &Path, selected: &[String]) -> AppResult<String> {
+    use base64::Engine;
+    let work = tempfile::tempdir()?;
+    let file = work.path().join("profile.r2z");
+    export(profile, bepinex, selected, &file)?;
+    let data = base64::engine::general_purpose::STANDARD.encode(std::fs::read(file)?);
+    Ok(format!("{CODE_PREFIX}\n{data}"))
 }
 
 /// JSON is also YAML, and it leaves no doubt about which values are text.
@@ -496,7 +506,7 @@ fn read_archive(bytes: &[u8]) -> AppResult<SharedProfile> {
 }
 
 /// A relative path with `/` separators, or an error for anything that tries to leave the folder.
-fn clean_path(name: &str) -> AppResult<String> {
+pub(crate) fn clean_path(name: &str) -> AppResult<String> {
     let name = name.replace('\\', "/");
     let unsafe_part = |part: &str| {
         part == ".." || part.len() > 255 || part.contains(':') || part.chars().any(char::is_control)

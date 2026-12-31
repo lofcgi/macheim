@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { save } from "@tauri-apps/plugin-dialog";
+import { confirm, save } from "@tauri-apps/plugin-dialog";
 import { AlertTriangle, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import type { Profile, ProfileExportPreview } from "../../lib/types";
-import { exportProfile, previewProfileExport } from "../../lib/tauri";
+import { createProfileCode, exportProfile, previewProfileExport } from "../../lib/tauri";
 import { formatSize, plural } from "../../lib/format";
 import { useAppStore } from "../../store/appStore";
 import SidePanel, { listBox, noteBox, primaryButton, secondaryButton } from "../common/SidePanel";
@@ -27,7 +27,9 @@ export default function ShareProfile({ profile, onClose }: { profile: Profile; o
   const [error, setError] = useState<string | null>(null);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<"file" | "code" | null>(null);
+  const [code, setCode] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -64,16 +66,59 @@ export default function ShareProfile({ profile, onClose }: { profile: Profile; o
         filters: [{ name: "Mod profile", extensions: ["r2z"] }],
       });
       if (!path) return;
-      setSaving(true);
+      setSaving("file");
       await exportProfile(profile.name, path, [...ticked]);
       addToast({ type: "success", message: `Saved ${path.split("/").pop()}. Your friend opens it with Import on this page.`, duration: 8000 });
       onClose();
     } catch (err) {
       setError(String(err));
     } finally {
-      setSaving(false);
+      setSaving(null);
     }
   };
+
+  const handleCode = async () => {
+    setError(null);
+    try {
+      const settings = ticked.size ? ` and ${plural(ticked.size, "settings file")}` : "";
+      if (!await confirm(`Upload the mod list${settings} to thunderstore.io?\n\nAnyone who has the code can read them. You can't delete them later.`, { title: "Make a profile code", kind: "warning" })) return;
+      setSaving("code");
+      setCode(await createProfileCode(profile.name, [...ticked]));
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  const copyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(code ?? "");
+      setCopied(true);
+    } catch (err) {
+      setError(`Could not copy: ${err}`);
+    }
+  };
+
+  if (code) {
+    return (
+      <SidePanel
+        title={`Share "${profile.name}"`}
+        onClose={onClose}
+        footer={
+          <>
+            <button className={secondaryButton} onClick={onClose}>Close</button>
+            <button className={primaryButton} onClick={() => void copyCode()}>{copied ? "Copied" : "Copy code"}</button>
+          </>
+        }
+      >
+        <p>Send this code to your friends. They enter it in Macheim, r2modman, Thunderstore Mod Manager or Gale, under Import.</p>
+        <p className="select-text break-all rounded-lg bg-[var(--color-bg-input)] p-3 font-mono text-[var(--color-text-primary)]">{code}</p>
+        <p>Codes stop working after some time. Save a file if you want to keep the profile.</p>
+        {error && <p role="alert" className="text-[var(--color-error)] break-words">{error}</p>}
+      </SidePanel>
+    );
+  }
 
   const fileRow = (file: SharedFile) => (
     <label key={file.path} className="flex items-start gap-2.5 px-3 py-2 cursor-pointer">
@@ -90,12 +135,16 @@ export default function ShareProfile({ profile, onClose }: { profile: Profile; o
     <SidePanel
       title={`Share "${profile.name}"`}
       onClose={onClose}
-      busy={saving}
+      busy={saving !== null}
       footer={
         <>
-          <button className={secondaryButton} onClick={onClose} disabled={saving}>Cancel</button>
-          <button className={primaryButton} onClick={handleSave} disabled={!preview || preview.mods === 0 || saving}>
-            {saving && <Loader2 size={15} className="animate-spin" />}
+          <button className={secondaryButton} onClick={onClose} disabled={saving !== null}>Cancel</button>
+          <button className={secondaryButton} onClick={() => void handleCode()} disabled={!preview || preview.mods === 0 || saving !== null}>
+            {saving === "code" && <Loader2 size={15} className="animate-spin" />}
+            Make a code…
+          </button>
+          <button className={primaryButton} onClick={handleSave} disabled={!preview || preview.mods === 0 || saving !== null}>
+            {saving === "file" && <Loader2 size={15} className="animate-spin" />}
             Save file…
           </button>
         </>
@@ -104,7 +153,7 @@ export default function ShareProfile({ profile, onClose }: { profile: Profile; o
       <p>
         Makes one file with your mod list, the exact versions and the settings you choose below. The mods
         themselves are not in it: your friend's Macheim downloads them. The file is in the format of r2modman and
-        Gale, so friends on Windows can use it too.
+        Gale, so friends on Windows can use it too. A code does the same through Thunderstore's server.
       </p>
       {error && <p role="alert" className="text-[var(--color-error)] break-words">{error}</p>}
       {!preview && !error && <p className="flex items-center gap-2"><Loader2 size={15} className="animate-spin" /> Checking the settings files…</p>}

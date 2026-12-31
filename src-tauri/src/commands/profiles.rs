@@ -22,9 +22,10 @@ pub async fn create_profile(
     name: String,
     description: Option<String>,
     catalog_source: Option<crate::models::profile::CatalogSource>,
-    _state: tauri::State<'_, Mutex<AppState>>,
+    state: tauri::State<'_, Mutex<AppState>>,
 ) -> AppResult<Profile> {
     info!("Command: create_profile({})", name);
+    let _operation = crate::lock_operation(&state)?;
 
     let desc = description.unwrap_or_default();
     let mut profile = profile_manager::create_profile(&name, &desc)?;
@@ -62,25 +63,7 @@ pub async fn switch_profile(
     if let Some(game_path) = &game_path {
         let game_root = game_detector::get_valheim_root(game_path);
 
-        // Neither the outgoing nor the incoming profile should keep the retired item patch.
-        crate::services::compatibility::remove_retired_patch(&game_root);
-        // Save current profile state first
-        {
-            let state = state
-                .lock()
-                .map_err(|e| AppError::Profile(format!("Failed to lock state: {}", e)))?;
-            let current_profile = state.active_profile.clone();
-            profile_manager::save_game_state_to_profile(&current_profile, &game_root)?;
-        }
-
-        // Switch to new profile
-        profile_manager::switch_profile(&name, &game_root)?;
-        crate::services::compatibility::remove_retired_patch(&game_root);
-        if let Err(error) = profile_manager::set_active_profile(&name, &game_root) {
-            profile_manager::switch_profile(&current_profile, &game_root)?;
-            profile_manager::set_active_profile(&current_profile, &game_root)?;
-            return Err(error);
-        }
+        profile_manager::change_active_profile(&current_profile, &name, &game_root)?;
     }
 
     let profile = profile_manager::load_profile(&name)?;
@@ -103,6 +86,7 @@ pub async fn delete_profile(
     state: tauri::State<'_, Mutex<AppState>>,
 ) -> AppResult<()> {
     info!("Command: delete_profile({})", name);
+    let _operation = crate::lock_operation(&state)?;
 
     {
         let state = state
@@ -125,9 +109,10 @@ pub async fn delete_profile(
 pub async fn clone_profile(
     source_name: String,
     new_name: String,
-    _state: tauri::State<'_, Mutex<AppState>>,
+    state: tauri::State<'_, Mutex<AppState>>,
 ) -> AppResult<Profile> {
     info!("Command: clone_profile({} -> {})", source_name, new_name);
+    let _operation = crate::lock_operation(&state)?;
     let profile = profile_manager::clone_profile(&source_name, &new_name)?;
     Ok(profile)
 }
@@ -154,6 +139,22 @@ pub async fn export_profile(
     let _operation = crate::lock_operation(&state)?;
     let profile = profile_manager::load_profile(&name)?;
     profile_share::export(&profile, &bepinex_of(&name, &state)?, &files, &path)
+}
+
+/// Upload the same content to Thunderstore and get a code for it.
+#[tauri::command]
+pub async fn create_profile_code(
+    name: String,
+    files: Vec<String>,
+    state: tauri::State<'_, Mutex<AppState>>,
+) -> AppResult<String> {
+    info!("Command: create_profile_code({name}, {} settings files)", files.len());
+    let body = {
+        let _operation = crate::lock_operation(&state)?;
+        let profile = profile_manager::load_profile(&name)?;
+        profile_share::code_body(&profile, &bepinex_of(&name, &state)?, &files)?
+    };
+    thunderstore_client::create_profile_code(body).await
 }
 
 /// The active profile lives in the game folder until the next switch.

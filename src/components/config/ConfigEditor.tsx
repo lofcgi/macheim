@@ -111,7 +111,14 @@ export default function ConfigEditor() {
         })),
       };
 
-      await saveConfig(updatedConfig);
+      // Only the edited values: the file may have changed on disk since it was opened.
+      await saveConfig({
+        ...updatedConfig,
+        sections: updatedConfig.sections.map((section) => ({
+          ...section,
+          entries: section.entries.filter((entry) => editedEntries.has(`${section.name}::${entry.key}`)),
+        })),
+      });
       setSelectedFile(updatedConfig);
       setEditedEntries(new Map());
       addToast({ type: "success", message: "Config saved." });

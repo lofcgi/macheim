@@ -88,6 +88,20 @@ pub fn install_mod_from_bytes(
     Ok(installed)
 }
 
+/// Install files that no catalog describes. An earlier copy with the same name is replaced.
+pub(crate) fn install_folder(full_name: &str, files: &Path, root: &Path) -> AppResult<()> {
+    crate::services::profile_manager::validate_name(full_name)?;
+    let bepinex = root.join("BepInEx");
+    crate::services::compatibility::reject_symlink_ancestors(&bepinex)?;
+    uninstall_mod(full_name, root)?;
+    install_mod_files(files, full_name, &bepinex)?;
+    let plugins = bepinex.join("plugins").join(full_name);
+    if plugins.exists() {
+        gatekeeper::remove_quarantine_from_dylibs(&plugins)?;
+    }
+    Ok(())
+}
+
 /// Analyze mod structure and copy files to the correct BepInEx directories.
 fn install_mod_files(extracted_dir: &Path, mod_name: &str, bepinex_dir: &Path) -> AppResult<()> {
     let plugins_dir = bepinex_dir.join("plugins").join(mod_name);
@@ -295,7 +309,7 @@ pub fn scan_installed_mods(game_root: &Path) -> AppResult<Vec<String>> {
 
 // --- Helper functions ---
 
-fn extract_zip(zip_bytes: &[u8], target: &Path) -> AppResult<()> {
+pub(crate) fn extract_zip(zip_bytes: &[u8], target: &Path) -> AppResult<()> {
     let cursor = std::io::Cursor::new(zip_bytes);
     let mut archive = zip::ZipArchive::new(cursor)?;
 

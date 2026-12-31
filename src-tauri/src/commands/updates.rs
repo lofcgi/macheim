@@ -10,10 +10,10 @@ use std::sync::Mutex;
 
 #[derive(serde::Serialize)]
 pub struct ModUpdate {
-    full_name: String,
+    pub(crate) full_name: String,
     name: String,
-    current_version: String,
-    latest_version: String,
+    pub(crate) current_version: String,
+    pub(crate) latest_version: String,
 }
 
 async fn stage_plan<F, Fut>(
@@ -50,7 +50,7 @@ where
 }
 
 /// Newer catalog versions, without the mods whose version the user keeps (#22).
-fn available_updates(
+pub(crate) fn available_updates(
     mods: &[InstalledMod],
     packages: &[crate::models::ThunderstorePackage],
 ) -> Vec<ModUpdate> {
@@ -132,14 +132,6 @@ async fn change_versions(
     if targets.is_empty() {
         return Err(AppError::Mod("No updates selected".into()));
     }
-    for (full_name, _) in &targets {
-        profile_manager::validate_name(full_name)?;
-        if full_name == "denikson-BepInExPack_Valheim" {
-            return Err(AppError::Mod(
-                "Use the BepInEx installer in setup; the loader is not a regular plugin.".into(),
-            ));
-        }
-    }
     let (path, name, packages) = {
         let s = state.lock().map_err(|e| AppError::Mod(e.to_string()))?;
         (
@@ -169,21 +161,142 @@ async fn change_versions(
             return Err(AppError::Mod(format!("{id} is unavailable from the selected source. Refresh the catalog.")));
         }
     }
-    let packages = crate::services::catalog_selection::select_catalog(&packages, &profile.mods, source);
-    let original = profile.clone();
-    let plan = dependency_resolver::resolve_plan(&targets, &packages, &profile.mods)?;
-    let (mut profile, stage) = stage_plan(&profile, &root, &packages, plan, |url| async move {
-        thunderstore_client::download_mod(&url).await
-    })
+    let (packages, plan) = plan_versions(&profile, &packages, &targets, source)?;
+    let profile = apply_plan(
+        &profile,
+        &root,
+        &packages,
+        plan,
+        &[],
+        |url| async move { thunderstore_client::download_mod(&url).await },
+        crate::services::launcher::ensure_game_stopped,
+    )
     .await?;
+    Ok(profile.mods)
+}
+
+/// What a mod file on this Mac holds and what installing it would add.
+#[derive(serde::Serialize)]
+pub struct LocalModPreview {
+    #[serde(flatten)]
+    file: crate::services::local_mod::LocalMod,
+    /// Mods from the catalogs that it needs and that are not installed yet.
+    needs: Vec<dependency_resolver::ResolvedDependency>,
+    /// The version of the same mod that it would replace.
+    replaces: Option<String>,
+}
+
+#[tauri::command]
+pub async fn preview_local_mod(
+    path: std::path::PathBuf,
+    state: tauri::State<'_, Mutex<AppState>>,
+) -> AppResult<LocalModPreview> {
+    let file = crate::services::local_mod::read(&path)?;
+    let name = state.lock().map_err(|e| AppError::Mod(e.to_string()))?.active_profile.clone();
+    let profile = profile_manager::load_profile(&name)?;
+    let catalogs = thunderstore_client::fetch_all_catalogs(false).await?;
+    let (_, needs) = plan_file(&profile, &catalogs, &file)?;
+    let replaces = profile.mods.iter().find(|m| m.full_name == file.full_name).map(|m| m.version.clone());
+    Ok(LocalModPreview { file, needs, replaces })
+}
+
+#[tauri::command]
+pub async fn install_local_mod(
+    path: std::path::PathBuf,
+    profile_name: String,
+    state: tauri::State<'_, Mutex<AppState>>,
+) -> AppResult<Vec<InstalledMod>> {
+    let catalogs = thunderstore_client::fetch_all_catalogs(false).await?;
+    let _operation = crate::lock_operation(&state)?;
     crate::services::launcher::ensure_game_stopped()?;
+    let (game, name) = {
+        let s = state.lock().map_err(|e| AppError::Mod(e.to_string()))?;
+        (s.game_path.clone().ok_or_else(|| AppError::Mod("Game path not set".into()))?, s.active_profile.clone())
+    };
+    if name != profile_name {
+        return Err(AppError::Mod("Profile changed. Open the file again.".into()));
+    }
+    let file = crate::services::local_mod::read(&path)?;
+    let profile = profile_manager::load_profile(&name)?;
+    let (packages, needs) = plan_file(&profile, &catalogs, &file)?;
+    let profile = apply_plan(
+        &profile,
+        &game_detector::get_valheim_root(&game),
+        &packages,
+        needs,
+        &[file],
+        |url| async move { thunderstore_client::download_mod(&url).await },
+        crate::services::launcher::ensure_game_stopped,
+    )
+    .await?;
+    Ok(profile.mods)
+}
+
+fn plan_file(
+    profile: &crate::models::Profile,
+    catalogs: &[crate::models::ThunderstorePackage],
+    file: &crate::services::local_mod::LocalMod,
+) -> AppResult<(Vec<crate::models::ThunderstorePackage>, Vec<dependency_resolver::ResolvedDependency>)> {
+    let mut with_file = profile.clone();
+    with_file.mods.retain(|m| m.full_name != file.full_name);
+    with_file.mods.push(file.as_installed());
+    plan_versions(&with_file, catalogs, &[], Some(crate::models::profile::CatalogSource::Thunderstore))
+}
+
+/// What installing or changing `targets` in this profile would download. Changes nothing.
+/// `preferred` is the catalog for mods that both offer and that are not installed yet.
+pub(crate) fn plan_versions(
+    profile: &crate::models::Profile,
+    catalogs: &[crate::models::ThunderstorePackage],
+    targets: &[(String, String)],
+    preferred: Option<crate::models::profile::CatalogSource>,
+) -> AppResult<(
+    Vec<crate::models::ThunderstorePackage>,
+    Vec<dependency_resolver::ResolvedDependency>,
+)> {
+    for (id, _) in targets {
+        profile_manager::validate_name(id)?;
+        if id == "denikson-BepInExPack_Valheim" {
+            return Err(AppError::Mod(
+                "Use the BepInEx installer in setup; the loader is not a regular plugin.".into(),
+            ));
+        }
+        crate::services::catalog_selection::validate_target_source(&profile.mods, id, None)?;
+    }
+    let packages = crate::services::catalog_selection::select_catalog(catalogs, &profile.mods, preferred);
+    let plan = dependency_resolver::resolve_plan(targets, &packages, &profile.mods)?;
+    Ok((packages, plan))
+}
+
+/// Download and stage a plan, add mods from files, then replace the files in `root` (the folder that holds this
+/// profile's `BepInEx`) and save the profile. `ready` runs again right before the replacement.
+pub(crate) async fn apply_plan<F, Fut>(
+    original: &crate::models::Profile,
+    root: &std::path::Path,
+    packages: &[crate::models::ThunderstorePackage],
+    plan: Vec<dependency_resolver::ResolvedDependency>,
+    files: &[crate::services::local_mod::LocalMod],
+    download: F,
+    ready: impl Fn() -> AppResult<()>,
+) -> AppResult<crate::models::Profile>
+where
+    F: Fn(String) -> Fut,
+    Fut: std::future::Future<Output = AppResult<Vec<u8>>>,
+{
+    let (mut profile, stage) = stage_plan(original, root, packages, plan, download).await?;
+    for file in files {
+        let installed = crate::services::local_mod::stage(file, stage.path())?;
+        profile.mods.retain(|m| m.full_name != file.full_name);
+        profile.mods.push(installed);
+    }
+    ready()?;
     let recovery = tempfile::Builder::new()
         .prefix(".macheim-update-recovery-")
-        .tempdir_in(&root)?;
+        .tempdir_in(root)?;
     profile_manager::replace_bepinex_dirs(&root.join("BepInEx"), &recovery.path().join("BepInEx"))?;
     std::fs::write(
         recovery.path().join("profile.json"),
-        serde_json::to_vec_pretty(&original)?,
+        serde_json::to_vec_pretty(original)?,
     )?;
     profile_manager::replace_bepinex_dirs(&stage.path().join("BepInEx"), &root.join("BepInEx"))?;
     profile.touch();
@@ -200,7 +313,7 @@ async fn change_versions(
         }
         return Err(error);
     }
-    Ok(profile.mods)
+    Ok(profile)
 }
 
 #[cfg(test)]

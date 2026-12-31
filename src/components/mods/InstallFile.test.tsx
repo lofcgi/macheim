@@ -1,0 +1,40 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { open } from "@tauri-apps/plugin-dialog";
+import { installLocalMod, previewLocalMod } from "../../lib/tauri";
+import { useAppStore } from "../../store/appStore";
+import { useModStore } from "../../store/modStore";
+import InstallFile from "./InstallFile";
+vi.mock("../../lib/tauri", () => ({ previewLocalMod: vi.fn(), installLocalMod: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+const mod = { full_name: "Local-Sails", version: "1.0.0", description: "", dlls: ["Sails.dll"], needs: [{ full_name: "Team-Library", version: "1.5.0" }], replaces: null };
+beforeEach(() => {
+  vi.clearAllMocks();
+  useAppStore.setState({ toasts: [] });
+  useModStore.setState({ installedMods: [] });
+  vi.mocked(open).mockResolvedValue("/Users/me/Downloads/Sails.zip");
+  vi.mocked(previewLocalMod).mockResolvedValue(mod);
+});
+afterEach(cleanup);
+test("shows what is inside and installs only after a second click", async () => {
+  vi.mocked(installLocalMod).mockRejectedValueOnce("Quit Valheim first").mockResolvedValue([{ full_name: "Local-Sails" }] as never);
+  render(<InstallFile />);
+  fireEvent.click(screen.getByText("Install from file"));
+  await screen.findByText("Nobody checked this file");
+  expect(screen.getByText("Sails.dll")).toBeTruthy();
+  expect(screen.getByText("Team-Library 1.5.0")).toBeTruthy();
+  expect(installLocalMod).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Install in Default"));
+  await screen.findByText("Quit Valheim first");
+  fireEvent.click(screen.getByText("Install in Default"));
+  await waitFor(() => expect(useModStore.getState().installedMods).toHaveLength(1));
+  expect(installLocalMod).toHaveBeenCalledWith("/Users/me/Downloads/Sails.zip", "Default");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+test("a file that is not a mod is explained", async () => {
+  vi.mocked(previewLocalMod).mockRejectedValue("This file was not installed: it holds no mod (.dll).");
+  render(<InstallFile />);
+  fireEvent.click(screen.getByText("Install from file"));
+  await waitFor(() => expect(useAppStore.getState().toasts[0]?.message).toContain("no mod"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});

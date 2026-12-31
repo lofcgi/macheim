@@ -326,6 +326,66 @@ pub async fn download_mod_with_retry(download_url: &str) -> AppResult<Vec<u8>> {
     download_mod(download_url).await
 }
 
+/// The readme or changelog page of one version, if its author wrote one.
+pub async fn fetch_package_text(package: &ThunderstorePackage, version: &str, page: &str) -> AppResult<Option<String>> {
+    #[derive(serde::Deserialize)]
+    struct Page {
+        markdown: Option<String>,
+    }
+    let host = match package.source {
+        crate::models::profile::CatalogSource::Thunderstore => "thunderstore.io",
+        crate::models::profile::CatalogSource::Hexium => "valheim.hexium.gg",
+    };
+    let mut url = reqwest::Url::parse(&format!("https://{host}/api/experimental/package/"))
+        .map_err(|e| AppError::Network(e.to_string()))?;
+    if let Ok(mut path) = url.path_segments_mut() {
+        path.pop_if_empty().extend([&package.owner, &package.name, version, page, ""]);
+    }
+    let response = http_client()?.get(url).send().await
+        .map_err(|e| AppError::Network(format!("Could not load the {page}: {e}")))?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    let response = response.error_for_status()
+        .map_err(|e| AppError::Network(format!("Could not load the {page}: {e}")))?;
+    let bytes = response.bytes().await
+        .map_err(|e| AppError::Network(format!("Could not load the {page}: {e}")))?;
+    Ok(decode_json::<Page>(&bytes)?.markdown.filter(|text| !text.trim().is_empty()))
+}
+
+/// Upload a shared profile to Thunderstore, which answers with a code. Anyone who has the code
+/// can read everything in it.
+pub async fn create_profile_code(body: String) -> AppResult<String> {
+    upload_profile("https://thunderstore.io", body).await
+}
+
+async fn upload_profile(server: &str, body: String) -> AppResult<String> {
+    #[derive(serde::Deserialize)]
+    struct Created {
+        key: String,
+    }
+    let response = http_client()?
+        .post(format!("{server}/api/experimental/legacyprofile/create/"))
+        .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+        .body(body)
+        .send()
+        .await
+        .map_err(|e| AppError::Network(format!("Could not upload the profile: {e}")))?;
+    match response.status() {
+        reqwest::StatusCode::PAYLOAD_TOO_LARGE => return Err(AppError::Profile("Thunderstore doesn't take a profile this large. Leave out some settings, or save a file instead.".into())),
+        reqwest::StatusCode::TOO_MANY_REQUESTS => return Err(AppError::Network("Thunderstore got too many codes in a short time. Wait a few minutes and try again.".into())),
+        _ => {}
+    }
+    let response = response.error_for_status()
+        .map_err(|e| AppError::Network(format!("Thunderstore did not make a code: {e}")))?;
+    let created: Created = response.json().await
+        .map_err(|e| AppError::Network(format!("Thunderstore did not make a code: {e}")))?;
+    if !super::profile_share::is_code(&created.key) {
+        return Err(AppError::Network("Thunderstore answered with something that is not a code.".into()));
+    }
+    Ok(created.key)
+}
+
 /// Look up a profile code made by r2modman, Thunderstore Mod Manager or Gale.
 pub async fn fetch_profile_code(code: &str) -> AppResult<String> {
     use futures_util::StreamExt;
@@ -432,6 +492,40 @@ async fn download_from_cdn(download_url: &str, progress: Option<ProgressFn>, cdn
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn uploads_a_profile_the_way_r2modman_does() {
+        use std::io::{Read, Write};
+        for (status, answer, expected) in [
+            ("200 OK", r#"{"key":"01234567-89ab-cdef-0123-456789abcdef"}"#, Ok("01234567-89ab-cdef-0123-456789abcdef")),
+            ("200 OK", r#"{"key":"<script>"}"#, Err("not a code")),
+            ("413 Payload Too Large", "", Err("this large")),
+            ("429 Too Many Requests", "", Err("too many")),
+            ("500 Internal Server Error", "", Err("did not make a code")),
+        ] {
+            let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let address = format!("http://{}", server.local_addr().unwrap());
+            let request = std::thread::spawn(move || {
+                let (mut stream, _) = server.accept().unwrap();
+                let mut request = Vec::new();
+                let mut part = [0; 4096];
+                while !request.ends_with(b"AAAA") {
+                    let n = stream.read(&mut part).unwrap();
+                    request.extend_from_slice(&part[..n]);
+                }
+                write!(stream, "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}", answer.len()).unwrap();
+                String::from_utf8(request).unwrap().to_lowercase()
+            });
+            let result = upload_profile(&address, "#r2modman\nAAAA".into()).await;
+            match expected {
+                Ok(code) => assert_eq!(result.unwrap(), code),
+                Err(part) => assert!(result.unwrap_err().to_string().contains(part), "{part}"),
+            }
+            let request = request.join().unwrap();
+            assert!(request.starts_with("post /api/experimental/legacyprofile/create/ http/1.1"));
+            assert!(request.contains("content-type: application/octet-stream"));
+        }
+    }
+
     use super::*;
     use std::io::Write;
     #[tokio::test]

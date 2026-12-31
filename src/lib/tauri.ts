@@ -153,6 +153,43 @@ export async function cancelProfileImport(id: number): Promise<void> {
   return invoke("cancel_profile_import", { id });
 }
 
+/** Uploads the list and these settings to Thunderstore. Anyone with the code can read them. */
+export async function createProfileCode(name: string, files: string[]): Promise<string> {
+  return invoke<string>("create_profile_code", { name, files });
+}
+
+// ── Mods from files ─────────────────────────────────────────────
+
+export interface LocalModPreview {
+  full_name: string;
+  version: string | null;
+  description: string;
+  dlls: string[];
+  needs: { full_name: string; version: string }[];
+  replaces: string | null;
+}
+
+export async function previewLocalMod(path: string): Promise<LocalModPreview> {
+  return invoke<LocalModPreview>("preview_local_mod", { path });
+}
+
+export async function installLocalMod(path: string, profileName: string): Promise<InstalledMod[]> {
+  return invoke<InstalledMod[]>("install_local_mod", { path, profileName });
+}
+
+// ── AI agents ───────────────────────────────────────────────────
+
+export type Agent = "claude" | "codex";
+export interface AgentSetup { command: string; claude: boolean; codex: boolean }
+
+export async function getAgentSetup(): Promise<AgentSetup> {
+  return invoke<AgentSetup>("get_agent_setup");
+}
+
+export async function installAgentSkill(agent: Agent): Promise<void> {
+  return invoke("install_agent_skill", { agent });
+}
+
 // ── Config Editor ───────────────────────────────────────────────
 
 export async function getConfigFiles(): Promise<ConfigFileSummary[]> {

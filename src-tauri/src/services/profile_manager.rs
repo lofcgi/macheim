@@ -91,7 +91,8 @@ pub fn list_profiles() -> AppResult<Vec<Profile>> {
     profiles.sort_by_key(|p| (p.name != "Default", p.name.clone()));
     Ok(profiles)
 }
-pub fn delete_profile(name: &str) -> AppResult<()> {
+/// Returns where the files went. They can be moved back.
+pub fn delete_profile(name: &str) -> AppResult<PathBuf> {
     validate_name(name)?;
     if name == "Default" {
         return Err(AppError::Profile(
@@ -101,15 +102,13 @@ pub fn delete_profile(name: &str) -> AppResult<()> {
     load_profile(name)?;
     let archive = thunderstore_client::get_app_data_dir().join("deleted-profiles");
     std::fs::create_dir_all(&archive)?;
-    std::fs::rename(
-        get_profile_dir(name),
-        archive.join(format!(
-            "{}-{}",
-            name,
-            chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
-        )),
-    )?;
-    Ok(())
+    let archived = archive.join(format!(
+        "{}-{}",
+        name,
+        chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+    ));
+    std::fs::rename(get_profile_dir(name), &archived)?;
+    Ok(archived)
 }
 pub fn clone_profile(source_name: &str, new_name: &str) -> AppResult<Profile> {
     let mut profile = load_profile(source_name)?;
@@ -124,6 +123,11 @@ pub fn clone_profile(source_name: &str, new_name: &str) -> AppResult<Profile> {
     profile.touch();
     save_profile(&profile)?;
     Ok(profile)
+}
+/// The profile whose mods are in the game folder, if it was recorded and still exists.
+pub fn read_active_profile(root: &Path) -> Option<String> {
+    let name = std::fs::read_to_string(root.join(ACTIVE_MARKER)).ok()?;
+    load_profile(name.trim()).ok().map(|profile| profile.name)
 }
 pub fn set_active_profile(name: &str, root: &Path) -> AppResult<()> {
     validate_name(name)?;
@@ -180,6 +184,20 @@ fn only_possible_profile(profiles: &[Profile], bepinex: &Path) -> Option<String>
         bepinex.join(dir).join(&m.full_name).exists()
     };
     (!profile.mods.is_empty() && profile.mods.iter().all(live)).then(|| profile.name.clone())
+}
+/// Save the live files to `current`, then put the files of `next` in the game folder.
+pub fn change_active_profile(current: &str, next: &str, root: &Path) -> AppResult<()> {
+    // Neither the outgoing nor the incoming profile should keep the retired item patch.
+    remove_retired_patch(root);
+    save_game_state_to_profile(current, root)?;
+    switch_profile(next, root)?;
+    remove_retired_patch(root);
+    if let Err(error) = set_active_profile(next, root) {
+        switch_profile(current, root)?;
+        set_active_profile(current, root)?;
+        return Err(error);
+    }
+    Ok(())
 }
 pub fn switch_profile(name: &str, root: &Path) -> AppResult<()> {
     load_profile(name)?;
@@ -326,13 +344,16 @@ pub fn set_keep_version(name: &str, full_name: &str, keep: bool) -> AppResult<()
 /// Stage every directory before replacing any data. Restore outgoing directories
 /// on rename failure; retain recovery files if rollback itself cannot complete.
 pub(crate) fn replace_bepinex_dirs(source: &Path, target: &Path) -> AppResult<()> {
+    replace_dirs(source, target, &SYNC_DIRS)
+}
+pub(crate) fn replace_dirs(source: &Path, target: &Path, dirs: &[&str]) -> AppResult<()> {
     reject_symlink_ancestors(source)?;
     reject_symlink_ancestors(target)?;
     std::fs::create_dir_all(target)?;
     let stage = tempfile::Builder::new()
         .prefix(".macheim-stage-")
         .tempdir_in(target)?;
-    for sub in SYNC_DIRS {
+    for sub in dirs {
         reject_symlink_ancestors(&target.join(sub))?;
         let incoming = stage.path().join(format!("new-{}", sub));
         if source.join(sub).exists() {
@@ -343,7 +364,7 @@ pub(crate) fn replace_bepinex_dirs(source: &Path, target: &Path) -> AppResult<()
     }
     let mut moved = Vec::new();
     let result: AppResult<()> = (|| {
-        for sub in SYNC_DIRS {
+        for sub in dirs {
             let dest = target.join(sub);
             let old = stage.path().join(format!("old-{}", sub));
             if dest.exists() {

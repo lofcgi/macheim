@@ -49,9 +49,10 @@ pub async fn get_config(
 #[tauri::command]
 pub async fn save_config(
     config: ConfigFile,
-    _state: tauri::State<'_, Mutex<AppState>>,
+    state: tauri::State<'_, Mutex<AppState>>,
 ) -> AppResult<()> {
     info!("Command: save_config({})", config.filename);
+    let _operation = crate::lock_operation(&state)?;
 
     let config_path = PathBuf::from(&config.path);
 

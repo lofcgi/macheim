@@ -17,6 +17,7 @@ import { confirm } from "@tauri-apps/plugin-dialog";
 import { loadCatalog } from "../../lib/catalog";
 import type { InstalledMod } from "../../lib/types";
 import { ShaderHelperBanner } from "../compatibility/ShaderHelper";
+import InstallFile from "./InstallFile";
 import {
   getInstalledMods,
   toggleMod,
@@ -192,6 +193,7 @@ export default function InstalledModList() {
         <p className="text-sm text-[var(--color-text-muted)]">
           Go to Browse Mods or Modpacks to install some.
         </p>
+        <div className="mt-3"><InstallFile /></div>
       </div>
     );
   }
@@ -235,6 +237,7 @@ export default function InstalledModList() {
           )}
 
           <div className="flex-1" />
+          <InstallFile />
           <button onClick={checkUpdates} disabled={checking || updating !== null} className="text-xs underline disabled:opacity-40">{checking ? "Checking updates..." : "Check updates"}</button>
           {updates.length > 0 && <button onClick={() => void applyAllUpdates()} disabled={checking || updating !== null} className="text-xs underline disabled:opacity-40">{updating === "batch" ? "Staging updates..." : `Update all (${updates.length})`}</button>}
 
@@ -336,7 +339,7 @@ export default function InstalledModList() {
             </div>
 
             {/* Toggle */}
-            {updates.filter(u => u.full_name === mod.full_name).map(u => <button key={u.full_name} onClick={() => void applyUpdate(u)} disabled={updating !== null} className="text-xs underline disabled:opacity-40">{updating === u.full_name ? "Updating..." : `Update to ${u.latest_version}`}</button>)}
+            {updates.filter(u => u.full_name === mod.full_name && u.current_version === mod.version).map(u => <button key={u.full_name} onClick={() => void applyUpdate(u)} disabled={updating !== null} className="text-xs underline disabled:opacity-40">{updating === u.full_name ? "Updating..." : `Update to ${u.latest_version}`}</button>)}
             {mod.source && mod.full_name !== "denikson-BepInExPack_Valheim" && <button onClick={() => void openVersions(mod)} disabled={openingVersions !== null} className="text-xs underline disabled:opacity-40">{openingVersions === mod.full_name ? "Loading versions..." : "Change version"}</button>}
             {mod.source && mod.full_name !== "denikson-BepInExPack_Valheim" && <button onClick={() => void handleKeepVersion(mod)} disabled={updating !== null} title={mod.keep_version ? "Offer updates for this mod again" : "Leave this mod out of update checks and Update all"} className="text-xs underline disabled:opacity-40">{mod.keep_version ? "Allow updates" : "Keep version"}</button>}
             <button

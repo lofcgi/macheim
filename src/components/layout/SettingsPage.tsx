@@ -14,6 +14,7 @@ import GameLocationPicker from "../setup/GameLocationPicker";
 import DownloadSettings from "../settings/DownloadSettings";
 import AppUpdateSettings from "../settings/AppUpdateSettings";
 import BepInExSettings from "../settings/BepInExSettings";
+import AgentSettings from "../settings/AgentSettings";
 import { useModStore } from "../../store/modStore";
 
 export default function SettingsPage() {
@@ -60,6 +61,7 @@ export default function SettingsPage() {
       <AppUpdateSettings />
       <BepInExSettings />
       <DownloadSettings />
+      <AgentSettings />
       {/* Game Info */}
       <section className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-card)] p-5">
         <h3 className="text-base font-semibold text-[var(--color-text-primary)] mb-4 flex items-center gap-2">
