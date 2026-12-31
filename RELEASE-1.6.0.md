@@ -1,39 +1,50 @@
-# Macheim 1.6.0 — Command line, AI agents, and packs that install completely
+# Macheim 1.6.0 — New look, shared profiles, and packs that install completely
 
-## Changes
+There was no 1.5.0. Its changes are part of this release.
 
-### New
-- **`macheim-cli`** comes inside the app and does what the app does, on the same profiles: search, install, update, turn on and off, remove, profiles, settings, logs, start the game. Commands only show a change until `--yes` is added, and `undo` takes changes back. `--json` is for scripts.
-- **AI agents.** A skill teaches Claude Code, Codex and others the tool. **Settings → AI agents and command line** installs it. `prompts/` has ready-made prompts.
+## New
+
+- **New look**, the same as on the website, and a new icon: a goat that carries your packs. Mods are rows now, so about 20 fit in the window instead of 4. All side panels work with the keyboard and close with Escape.
+- **Play Modded (no Rosetta) comes first** on Apple Silicon. On an M4 Pro with 28 mods, starting the game took 36% less time than with Rosetta, and the frame rate was 19 to 51% higher. The Rosetta button is still there for mods with Intel-only code.
+- **Share a profile** (#36, tavurth). **Profiles → Share** saves a `.r2z` file with the mod list, the exact versions, which mods are off or kept, each mod's catalog and the settings files the user ticks. It can also make a **code**, which uploads the same things to Thunderstore after a warning. **Profiles → Import** reads files and codes from Macheim, r2modman, Thunderstore Mod Manager and Gale, shows the list first and makes a new profile.
+  - Mods are never in the file. Import downloads the exact versions of the list and changes nothing else: not the active profile, and not the game folder.
+  - Mods that neither catalog offers, and mods installed by hand, are named.
+  - Settings can hold passwords, keys and personal folder names. Files that seem to hold one start unticked. This is a hint and can miss things.
+  - Files from others are checked before anything is written. Refused are paths that leave the folder, links, more than 10,000 files, more than 100 MB unpacked and lists for another game. Left out are programs, hidden files, files over 10 MB and `BepInEx.cfg`.
+- **Keep a mod at its version** (#22, pumrum). **Keep version** in Installed Mods leaves a mod out of update checks and **Update all**. **Change version** still works on it.
 - **Install from a file.** Installed Mods takes a `.zip` or `.dll`, for example from Nexus Mods, and shows what is inside and what else it needs first.
-- **Make a profile code.** Profiles → Share uploads the list and the chosen settings to Thunderstore after a warning, and shows the code.
 - **Mods that moved to another catalog.** Check updates finds mods whose authors went from Thunderstore to Hexium, and moves them if the user agrees. It also names mods that nobody supports any more.
+- **`macheim-cli`** comes inside the app and does what the app does, on the same profiles. Commands only show a change until `--yes` is added, and `undo` takes changes back. `--json` is for scripts.
+- **AI agents.** A skill teaches Claude Code, Codex and others the tool. **Settings → AI agents and command line** installs it. `prompts/` has ready-made prompts.
 
-### Fixed
+## Fixed
+
 - **Packs that could not be installed.** Many packs name versions that Thunderstore or Hexium took down. Macheim now takes the next newer version that is offered. When there is none, it names the mods and asks whether to go on without them. Before, about 1,800 of the 19,000 listed packages stopped with an error.
-- **Settings and patchers of some mods were never used.** Files inside a `BepInEx/` folder of the package were copied next to the mod, where nothing reads them. In a sample of the most downloaded packages this affected the settings of 42 packs and the patchers of 8 mods. **To get them, remove such a mod or pack and install it again.** Settings that exist are never overwritten.
+- **Settings and patchers of some mods were never used.** Files inside a `BepInEx/` folder of the package were copied next to the mod, where nothing reads them. Among 2,200 of the most downloaded packages this affected the settings of 42 packs and the patchers of 8 mods. **To get them, remove such a mod or pack and install it again.** Settings that exist are never overwritten.
 - **Patchers stayed behind** when their mod was turned off or removed. They belong to their mod now.
+- **Newest, Top Rated and A-Z** didn't change the order in Browse Mods.
+- **Install on a modpack** opened its details as well. It only installs now.
 - Packages with a manifest saved as UTF-16 ("JSON error"), and versions such as `1.0.0-beta.1`, can be installed. Betas are only offered to those who already use one.
 - **Blocked downloads** (#17). The server chosen in Settings now applies to the mod list too, not only to mods. Errors name the server that failed and say what to do.
 - **Less memory.** 256 MB instead of 650 MB for the app itself after the start, and at most 670 MB instead of 1.2 to 1.5 GB while the list is refreshed.
-- The saved mod list shows at once after the start, while the new one is downloaded.
-- Four mods are downloaded at a time. A lost connection is tried again, and an error names the mod.
+- **Less waiting.** The saved mod list shows at once after the start, Modpacks opens in 25 instead of 330 ms, four mods are downloaded at a time, and a lost connection is tried again.
 
 ## QA — 2026-12-31
 
 Automatic tests, on an Apple Silicon Mac:
 
-- `cargo test --lib`: 113 passed, 6 ignored (live-network tests, run separately and passed). `cargo test --test cli`: 18 passed, with the real program against a stand-in server and game folder. `npm test`: 51 passed. `npm run build` and `npm run verify:release` pass.
+- `cargo test --lib`: 113 passed, 6 ignored (live-network tests, run separately and passed). `cargo test --test cli`: 18 passed, with the real program against a stand-in server and game folder. `npm test`: 57 passed. `npm run build` and `npm run verify:release` pass.
 - **Mods installed by hand** (#1): files in nine different shapes stay byte for byte the same through start, install, update, turning off and on, undo, remove, export, import, copy, switch and delete.
 
-With the live catalogs and separate home folders:
+With the live catalogs and separate home folders, while the parts were built:
 
 - **Install plans** for all 15,848 Thunderstore and 3,189 Hexium packages: none is refused any more. 994 ask to go on without a mod that nobody offers for Valheim.
 - **A 94-mod pack** (1.9 GB) that was reported as not installable was installed in 3:37.
+- **A real profile** with 47 catalog mods, one mod installed by hand and 781 settings files was shared and imported. All versions, every mod file and the 656 shared settings files were identical, and the original was unchanged.
 - **The app and the tool at the same time**: 2,040 changes by the app and 182 by the tool on the same profiles in 25 seconds, and nothing was lost or mixed up.
 - **A blocked server**, imitated with a proxy that refused, cut, garbled or delayed the answers: a clear message within 15 seconds and no change to the profile. After choosing another server, the list and a mod were downloaded.
 - **r2modman 3.2.23**: its own code read a file from Macheim and wrote one that Macheim imported, with the same mods, versions and settings. **Gale**: its own types read Macheim's file, and Macheim imported a file written by them.
-- **The window**: usable 0.5 seconds after the start, no dropped frames while scrolling through mods, 25 to 40 ms per typed letter in the search.
+- **The new screens** in the built app, clicked through by a script: first setup, installing, turning off, keeping, changing and removing mods, installing a file and a pack, editing settings, sharing, importing, switching and restoring profiles, Settings. They were also checked with the keyboard only, with reduced motion and in the smallest window.
 
 In the game (macOS 26, M4 Pro, a copy of the Steam game, a new world):
 
@@ -43,13 +54,13 @@ In the game (macOS 26, M4 Pro, a copy of the Steam game, a new world):
 
 ## Known limitations
 
-- A profile code was only made with a stand-in server. Nothing was uploaded to Thunderstore.
-- r2modman and Gale were not run as complete apps.
+- A profile code was only made with a stand-in server. No code made by another app was imported either.
+- r2modman and Gale were not run as complete apps. r2modman doesn't know Hexium, so it can't download mods that are only there, and it can't write down versions such as `1.0.0-beta.1`.
 - A real security program was not tested, and neither was a block page that replaces a file on an encrypted connection.
-- A real Mac App Store copy of Valheim was not tested.
+- A real Mac App Store copy of Valheim and an Intel Mac were not tested.
 - Both catalogs must load. If Thunderstore or Hexium is down, nothing new can be installed.
-- r2modman can't write down Hexium-only versions such as `1.0.0-beta.1`.
 - Macheim can't repair mods: some objects stay pink, and mods that nobody updates can hang the game.
+- The app is ad-hoc signed, not Apple-notarized.
 
 ## Updating
 

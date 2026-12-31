@@ -35,7 +35,7 @@ mod tests {
     fn installed_source_survives_round_trip() {
         let data = serde_json::json!({"full_name":"Team-Mod","author":"Team","name":"Mod","version":"1.0.0","description":"","enabled":true,"dependencies":[],"installed_at":"","source":"hexium"});
         let installed: super::InstalledMod = serde_json::from_value(data).unwrap();
-        assert!(!installed.keep_version, "profiles saved before 1.5.0 have no such field");
+        assert!(!installed.keep_version, "profiles saved before 1.6.0 have no such field");
         assert_eq!(serde_json::to_value(installed).unwrap()["source"], "hexium");
     }
 }

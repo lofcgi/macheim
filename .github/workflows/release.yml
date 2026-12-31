@@ -74,21 +74,24 @@ jobs:
             Valheim Mod Manager for macOS.
 
             ### What's new in 1.6.0
-            - **Packs that failed before now install.** Many packs name versions that were taken down. Macheim takes the next newer one, or tells you which mods are gone and asks whether to go on without them.
-            - **Settings and patchers inside packs are used.** Macheim put some of them in the wrong place. If a pack never had its author's settings, remove it and install it again. Your own settings are never overwritten.
-            - **Install from a file.** Add a `.zip` or `.dll`, for example from Nexus Mods, in Installed Mods.
-            - **Mods that moved to Hexium.** **Check updates** finds mods that are no longer updated on Thunderstore and moves them over if you agree.
-            - **Profile codes.** **Profiles → Share** can make a code. It uploads your list and the chosen settings to Thunderstore, where anyone with the code can read them.
-            - **Command line tool and AI agents.** `macheim-cli` comes with the app. Claude Code, Codex and others can use it to find, install and fix mods for you. Turn it on in **Settings → AI agents and command line**.
-            - **Less memory**, and the mod list shows right after the start.
-            - If a security program blocks Thunderstore's server (#17), the one you choose in **Settings → Mod downloads** now also applies to the mod list.
+            - **New look and icon.** You see about 20 mods at once instead of 4.
+            - **Faster on Apple Silicon.** **Play Modded (no Rosetta)** is the first button now. On an M4 Pro with 28 mods, the game started in about a third less time and the frame rate was 19 to 51% higher. The Rosetta button is still there.
+            - **Share your mods with a friend** (#36, thanks tavurth). **Profiles → Share** saves your mods, their exact versions and the settings you pick as a file or a code. **Import** also opens the ones from r2modman and Gale.
+            - **Keep a mod at its version** (#22), so updates leave it alone, for example to match your server.
+            - **Install a mod from a file**, for example from Nexus Mods.
+            - **Packs that failed before now install.** If a mod is gone from both sites, Macheim names it and asks whether to go on without it.
+            - **Packs bring their settings.** Macheim put some of them in the wrong place. To get them, remove the pack and install it again. Your own settings are never overwritten.
+            - **Check updates finds mods that moved to Hexium** and moves them over if you agree.
+            - **Command line tool.** With it, AI agents such as Claude Code and Codex can find, install and fix mods for you. Turn it on in **Settings → AI agents and command line**.
+            - **Less than half the memory**, and the mod list shows right after the start.
 
             ### Good to know
-            Mods are programs, so install files and import profiles only from people you trust.
-            Some modded items can stay pink on a Mac. **Mac Compatibility** offers a mod that fixes most of them.
-            If Macheim can't open the App Store version's data, for example after an update of macOS or Macheim, open **System Settings → Privacy & Security → Full Disk Access** and turn Macheim off and on again.
-            Using Thunderstore and Hexium together needs both catalogs to load, and doesn't guarantee that arbitrary mods work together.
-            See RELEASE-1.6.0.md for what was tested and what wasn't.
+            - 1.4.0 and later can install this update from inside Macheim. From 1.3.3 and older, download it once by hand.
+            - Settings can hold passwords, so look through the list before you share. Anyone who has a code can read what is in it.
+            - Mods are programs. Install files and import profiles only from people you trust.
+            - Some modded items stay pink on a Mac. **Mac Compatibility** offers a mod that fixes most of them.
+            - If Macheim can't open the App Store version's data after an update, open **System Settings → Privacy & Security → Full Disk Access** and turn Macheim off and on again.
+            - What was tested and what wasn't: [RELEASE-1.6.0.md](https://github.com/lofcgi/macheim/blob/${{ github.ref_name }}/RELEASE-1.6.0.md)
 
             ### Installation
             1. Download the `.dmg` file for your Mac
