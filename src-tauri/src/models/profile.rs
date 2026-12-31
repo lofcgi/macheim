@@ -19,8 +19,6 @@ pub struct Profile {
     pub mods: Vec<InstalledMod>,
     #[serde(default)]
     pub catalog_source: CatalogSource,
-    #[serde(default)]
-    pub compatibility: crate::services::compatibility::CompatibilitySettings,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -41,7 +39,6 @@ impl Profile {
             description,
             mods: Vec::new(),
             catalog_source: CatalogSource::default(),
-            compatibility: Default::default(),
             created_at: now.clone(),
             updated_at: now,
         }
@@ -55,6 +52,14 @@ impl Profile {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn profiles_saved_with_the_retired_item_patch_settings_still_load() {
+        let mut data = serde_json::to_value(Profile::new("Test".into(), "".into())).unwrap();
+        assert!(data.get("compatibility").is_none());
+        data["compatibility"] =
+            serde_json::json!({"automatic": false, "disabled_rules": ["ves-scroll-particles"]});
+        assert_eq!(serde_json::from_value::<Profile>(data).unwrap().name, "Test");
+    }
     #[test]
     fn legacy_profiles_keep_thunderstore_and_hexium_round_trips() {
         let mut data = serde_json::to_value(Profile::new("Test".into(), "".into())).unwrap();

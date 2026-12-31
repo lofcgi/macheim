@@ -62,10 +62,6 @@ pub async fn uninstall_mod(
     let game_root = game_detector::get_valheim_root(&game_path);
     mod_installer::uninstall_mod(&full_name, &game_root)?;
     profile_manager::remove_mod_from_profile(&active_profile, &full_name)?;
-    crate::services::compatibility::reconcile(
-        &profile_manager::load_profile(&active_profile)?,
-        &game_root,
-    )?;
 
     Ok(())
 }
@@ -97,10 +93,6 @@ pub async fn toggle_mod(
     let game_root = game_detector::get_valheim_root(&game_path);
     let result = mod_installer::toggle_mod(&full_name, enable, &game_root)?;
     profile_manager::update_mod_enabled(&active_profile, &full_name, result)?;
-    crate::services::compatibility::reconcile(
-        &profile_manager::load_profile(&active_profile)?,
-        &game_root,
-    )?;
 
     Ok(result)
 }
@@ -291,7 +283,7 @@ pub async fn sync_mods(
                 let name = entry.file_name().to_string_lossy().to_string();
                 if entry.file_type()?.is_dir()
                     && !name.starts_with('.')
-                    && name != crate::services::compatibility::MANAGED_DIR
+                    && name != crate::services::compatibility::RETIRED_PATCH_DIR
                     && !profile_names.contains(&name)
                     && approved.contains(&name)
                 {
@@ -325,10 +317,6 @@ pub async fn sync_mods(
         failed,
         cleaned,
     };
-    crate::services::compatibility::reconcile(
-        &profile_manager::load_profile(&active_profile)?,
-        &game_root,
-    )?;
     Ok(result)
 }
 
@@ -379,7 +367,7 @@ pub async fn list_unmanaged_mods(
             let name = entry.file_name().to_string_lossy().to_string();
             if entry.file_type()?.is_dir()
                 && !name.starts_with('.')
-                && name != crate::services::compatibility::MANAGED_DIR
+                && name != crate::services::compatibility::RETIRED_PATCH_DIR
                 && !profile_names.contains(&name)
             {
                 unmanaged.push(name);

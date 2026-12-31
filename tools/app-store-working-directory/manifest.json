@@ -1,0 +1,8 @@
+{
+  "dll": "src-tauri/resources/app-store/Macheim.WorkingDirectory.dll",
+  "sha256": "ec07ed9714bf7838dbbe87a6bfed6a05cd5aae4b83858fd71fbde0593d95ec2d",
+  "sources": {
+    "tools/app-store-working-directory/WorkingDirectory.cs": "9cc5deeab6450daca0d43ac414ffd56c814d50e47fd3bb3a0fce2acb47afaa65",
+    "tools/app-store-working-directory/WorkingDirectory.csproj": "24c317fed0ca899204c4751b9bc27507d8191e5c45a438e0a7d9c79dae61734c"
+  }
+}

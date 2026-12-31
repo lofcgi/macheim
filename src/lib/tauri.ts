@@ -13,8 +13,6 @@ import type {
   ConfigFile,
   ConfigFileSummary,
   BackupInfo,
-  CompatibilityStatus,
-  CompatibilitySettings,
 } from "./types";
 
 // ── Game Detection ──────────────────────────────────────────────
@@ -123,10 +121,6 @@ export async function switchProfile(name: string): Promise<void> {
 }
 
 export async function getActiveProfile(): Promise<string> { return invoke("get_active_profile"); }
-export async function getCompatibility(): Promise<CompatibilityStatus> { return invoke("get_compatibility"); }
-export async function applyCompatibility(profileName: string, settings: CompatibilitySettings): Promise<CompatibilityStatus> {
-  return invoke("apply_compatibility", { profileName, settings });
-}
 
 export async function deleteProfile(name: string): Promise<void> {
   return invoke("delete_profile", { name });

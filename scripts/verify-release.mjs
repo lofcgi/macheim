@@ -18,22 +18,11 @@ assert.match(Buffer.from(tauri.plugins.updater.pubkey, 'base64').toString(), /^u
 assert.equal(json('src-tauri/tauri.release.conf.json').bundle.createUpdaterArtifacts, true, 'Release builds must produce signed updater artifacts');
 assert.ok(readFileSync('.github/workflows/release.yml', 'utf8').includes('--config src-tauri/tauri.release.conf.json'), 'Release workflow must use the updater release config');
 
-const catalog = json('compatibility/catalog.json');
-const pluginSource = readFileSync('tools/item-material-compat/ItemMaterialCompat.cs', 'utf8');
-assert.ok(pluginSource.includes(`"${catalog.plugin_version}")]`), 'Plugin/catalog versions match');
-assert.ok(pluginSource.includes(`gameVersion == "${catalog.game_version}"`), 'Game version guard matches catalog');
-assert.ok(pluginSource.includes(`Application.unityVersion == "${catalog.unity_version}"`), 'Unity version guard matches catalog');
-const dll = 'src-tauri/resources/compatibility/Macheim.ItemMaterialCompat.dll';
-const sources = ['ItemMaterialCompat.cs', 'ShaderPolicy.cs', 'AdditiveAlpha.cs', 'ItemMaterialCompat.csproj'].map(name => `tools/item-material-compat/${name}`);
-const manifest = { plugin_version: catalog.plugin_version, dll, sha256: hash(dll), sources: Object.fromEntries(sources.map(path => [path, hash(path)])) };
-const manifestPath = 'compatibility/plugin-manifest.json';
-if (process.argv.includes('--record-plugin-build')) {
-  // Generated build provenance; no proprietary reference assemblies are distributed.
-  writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
-} else assert.deepEqual(json(manifestPath), manifest, 'Rebuild and record the plugin after changing its source');
-for (const rule of catalog.rules) {
-  assert.ok(rule.prefabs.length > 0);
-  assert.match(rule.version, /^\d+\.\d+\.\d+$/);
-  for (const prefab of rule.prefabs) assert.match(prefab, /^[A-Za-z0-9_]+$/);
-}
-console.log(`Release ${pkg.version}: versions, catalog, plugin source provenance and SHA-256 verified.`);
+const patcherDll = 'src-tauri/resources/app-store/Macheim.WorkingDirectory.dll';
+const patcherSources = ['WorkingDirectory.cs', 'WorkingDirectory.csproj'].map(name => `tools/app-store-working-directory/${name}`);
+const patcherManifest = { dll: patcherDll, sha256: hash(patcherDll), sources: Object.fromEntries(patcherSources.map(path => [path, hash(path)])) };
+const patcherManifestPath = 'tools/app-store-working-directory/manifest.json';
+if (process.argv.includes('--record-working-directory-build')) {
+  writeFileSync(patcherManifestPath, JSON.stringify(patcherManifest, null, 2) + '\n');
+} else assert.deepEqual(json(patcherManifestPath), patcherManifest, 'Run scripts/build-working-directory.sh after changing the patcher source');
+console.log(`Release ${pkg.version}: versions, patcher source provenance and SHA-256 verified.`);

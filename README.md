@@ -12,7 +12,7 @@
 > [r2modman](https://github.com/ebkr/r2modmanPlus) and Thunderstore Mod Manager don't support macOS.
 > **Macheim** fills that gap.
 
-A native macOS mod manager for [Valheim](https://store.steampowered.com/app/892970/Valheim/), built with Tauri v2. Browse, install, and manage mods from [Thunderstore](https://thunderstore.io/c/valheim/) with a single click. No terminal required.
+A native macOS mod manager for [Valheim](https://store.steampowered.com/app/892970/Valheim/), built with Tauri v2. Browse, install, and manage mods from [Thunderstore](https://thunderstore.io/c/valheim/) and Hexium with a single click. Works with Valheim from Steam and from the Mac App Store. No terminal required.
 
 ## Screenshots
 
@@ -22,25 +22,26 @@ A native macOS mod manager for [Valheim](https://store.steampowered.com/app/8929
 
 ## Features
 
-- **Auto-detect Valheim** - Automatically finds your Valheim installation via Steam library
+- **Auto-detect Valheim** - Finds your Valheim installation in your Steam libraries, or the Mac App Store version in Applications
 - **One-click BepInEx install** - Downloads and configures BepInEx from Thunderstore, handles macOS Gatekeeper automatically
 - **Thunderstore mod browser** - Browse, search, and filter thousands of mods (Popular / Newest / Top Rated / A-Z)
 - **One-click mod install** - Automatic dependency resolution using topological sort
 - **Modpack support** - Install entire modpacks with all dependencies in one click
 - **Profile management** - Create and switch profiles; remember the active profile across restarts and preserve manual mods
-- **Mac Compatibility** - Automatically apply version-pinned visual workarounds for tested item effects, with per-profile and per-rule opt-out
+- **Mac Compatibility** - On Apple Silicon, recommends the ShaderHelperForMac mod for pink items and installs it in one click if you want it
 - **BepInEx config editor** - Edit mod configuration files directly in the app
 - **Backup & restore** - Back up profile metadata and configs (not mod binaries or worlds); restore into a separate profile
 - **Sync & Clean** - Re-download missing enabled mod files; confirm before moving unmanaged folders to recoverable storage
-- **Play Modded** - Launch Valheim with mods, automatically handles Rosetta for Apple Silicon
+- **Play Modded** - Launch Valheim with mods. On Apple Silicon, choose between Rosetta and running natively without it
 - **Dark viking-themed UI** - Built for the Valheim aesthetic
 - **Lightweight** - 5.7MB DMG, 16MB app (vs Electron-based alternatives at ~1.3GB)
 
 ## Requirements
 
 - **macOS 12+** (Monterey or later)
-- **Apple Silicon** (M1/M2/M3/M4) or **Intel** Mac
-- **Valheim** installed via Steam
+- **Apple Silicon** (M1 or later) or **Intel** Mac
+- **Valheim** from Steam or the Mac App Store
+- Rosetta is optional on Apple Silicon (see [Rosetta](#rosetta))
 - Internet connection for downloading mods
 
 ## Installation
@@ -74,17 +75,17 @@ npm run tauri build
 
 The built DMG will be in `src-tauri/target/release/bundle/dmg/`.
 
-The application embeds only Macheim's own compatibility DLL, alongside its source
-and a SHA-256/source manifest. Building the manager does not require Valheim or
-.NET. To rebuild the plugin itself, install .NET 9 and Valheim/BepInEx locally,
-then run `sh scripts/build-compatibility.sh`. No game or third-party reference DLLs
-are redistributed. See [compatibility details](tools/item-material-compat/README.md).
+The application embeds one small DLL of its own, a BepInEx patcher used only for the Mac
+App Store version of Valheim, alongside its source and a SHA-256/source manifest. Building
+the manager does not require Valheim or .NET. To rebuild the patcher, install .NET 9 and run
+`scripts/build-working-directory.sh`; it only needs the `BepInEx/core` folder. No game or
+third-party DLLs are redistributed.
 
 ## Catalogs, updates and custom game locations (1.2.0)
 
 - Setup and Settings accept the Valheim app path or its containing folder, including external Steam libraries. The selection is checked and saved. If that drive is disconnected, reconnect it or select another installation; Macheim does not silently switch installations.
 - **Thunderstore + Hexium in the same profile (1.3.0):** Browse Mods and Modpacks offer All sources / Thunderstore / Hexium filters. Each installed mod records its source; updates and sync keep that origin. Existing profiles retain their previous catalog as the origin of legacy managed mods. Manual mods remain unknown-source.
-- New dependencies prefer the explicitly selected mod's catalog; dependencies unique to the other catalog can be installed from there. Existing dependency sources stay pinned. Ambiguous new dependencies during batch updates require explicit installation from the desired source first. Version conflicts stop before live files change; catalog listings are not silently merged or migrated. Both catalogs must load successfully; errors are shown with retry, not hidden by a fallback.
+- New dependencies prefer the explicitly selected mod's catalog; a dependency, or a pinned version of it, that only the other catalog has can be installed from there. Existing dependency sources stay pinned. Ambiguous new dependencies during batch updates require explicit installation from the desired source first. Version conflicts stop before live files change; catalog listings are not silently merged or migrated. Both catalogs must load successfully; errors are shown with retry, not hidden by a fallback.
 - BepInEx is installed once through Setup, independently of catalog browsing. Mixed sources do not guarantee compatibility between arbitrary mods or with a server's modpack.
 - **Installed Mods → Check updates** fetches current catalog data. Updates are opt-in, one mod at a time; match your server/modpack's requirements first. A dependency that is too old or disabled must be addressed first.
 - A mod's details now include **Version to install**, including older releases. Open them from Browse Mods, or with **Change version** on an installed mod. Version changes stage the profile before replacing live files and preserve existing configuration and disabled state. Keep independent backups of saves and manually installed mods.
@@ -92,30 +93,43 @@ are redistributed. See [compatibility details](tools/item-material-compat/README
 
 See [the 1.2.0 release audit](RELEASE-1.2.0.md) for tested behavior and remaining limitations.
 
-## Mac Compatibility (1.1.0)
+## Mac Compatibility
 
-Open **Mac Compatibility → Check support** to inspect the bundled catalog and the
-active profile. This is a mod/version check, not a visual scan of every shader.
-Eligible rules are reconciled after mod changes and before **Play Modded**.
-Quit Valheim before applying or disabling them.
+Many mods only include Windows shaders, so their items and effects show up solid pink on a
+Mac. [ShaderHelperForMac](https://thunderstore.io/c/valheim/p/DrummerCraig/ShaderHelperForMac/),
+a separate mod by DrummerCraig, swaps those shaders while the game runs.
 
-The initial catalog covers four tested dropped items: VES F weapon and blessed F
-weapon scrolls (Valheim Enchantment System 1.9.12), and the Wizardry 1.1.8 Black
-Forest scroll and Bonemass shard. ShaderHelperForMac **3.3.0** must already be
-enabled; Macheim does not silently install or reset it. Runtime checks restrict the
-patch to Valheim **0.221.12**, Unity **6000.0.61f1**, and macOS Metal.
+On Apple Silicon, Macheim recommends it in **Mac Compatibility** and **Installed Mods** when
+the active profile doesn't have it. Nothing is installed until you click the button. It then
+comes from Thunderstore like any other mod, and you can update it, turn it off or remove it in
+**Installed Mods**.
 
-- Disable **Automatically apply verified compatibility rules** to unload Macheim's
-  patch on the next launch, or disable an individual rule. Other shader mods remain active.
-- Updates outside the verified mod versions are skipped; a previously managed patch
-  is removed when no rules remain eligible.
-- The plugin clones runtime materials/textures; upstream mod assets are unchanged.
-- No universal repair, all-mod scanner, creature/building/UI fixes, or Windows visual parity is promised.
-- Logs are shown locally, never uploaded. A missing log entry is not a compatibility pass.
+Macheim 1.1.0 to 1.4.3 also shipped an item patch of its own that needed ShaderHelperForMac
+3.3.0. It only ran on Valheim 0.221.12, so 1.4.4 removes it. If your profile still has the
+patch, Macheim moves its files to `BepInEx/.macheim-compat-backups` by itself. You no longer
+need to stay on ShaderHelperForMac 3.3.0.
 
-See [the 1.1.0 release audit](RELEASE-1.1.0.md) for issue/PR coverage and remaining limitations.
+## Valheim from the Mac App Store
 
-### Profile and recovery notes
+macOS keeps the App Store version in a sandbox, so it can't use a BepInEx folder next to the
+game. Macheim puts BepInEx, mods and configs here instead:
+
+`~/Library/Containers/com.coffeestain.valheim/Data/Macheim`
+
+1. Start Valheim once the normal way and quit it, so macOS creates that folder.
+2. Open Macheim and install BepInEx. If macOS asks about accessing data from other apps, allow it.
+3. Install mods and click **Play Modded**.
+
+**If Macheim can't find or open Valheim's data, or it stopped working after a macOS update:**
+open **System Settings → Privacy & Security → Full Disk Access** and turn **Macheim** on. If it
+is already on, turn it off and on again, then restart Macheim. A macOS update can reset this
+permission.
+
+If both versions are installed, Macheim uses the Steam one unless you choose the other in
+**Settings**. Mods that write next to the game app itself can still fail, because the sandbox
+only lets the game write to its own data folder.
+
+## Profile and recovery notes
 
 When upgrading an older installation with multiple profiles and no active-profile
 record, the live mod files are preserved in a new `Recovered-…` profile. Existing
@@ -126,14 +140,14 @@ the links first. Do not change profiles while Valheim is running.
 Saved profiles: `~/Library/Application Support/com.macheim/profiles`.
 Removed profiles: `~/Library/Application Support/com.macheim/deleted-profiles`.
 Cleaned mod folders: `<Valheim>/BepInEx/.macheim-clean-backups`.
-Managed compatibility backups: `<Valheim>/BepInEx/.macheim-compat-backups`.
+Files of the item patch removed in 1.4.4: `<Valheim>/BepInEx/.macheim-compat-backups`.
 These are local recovery copies; keep your own backup of worlds and manual mods.
 
 ## Getting Started
 
 1. **Launch Macheim** - The Setup Wizard will automatically detect your Valheim installation
 2. **Install BepInEx** - Click "Install BepInEx" to set up the mod framework
-3. **Browse Mods** - Go to the Mods tab to browse and search Thunderstore
+3. **Browse Mods** - Go to Browse Mods to search Thunderstore and Hexium
 4. **Install** - Click any mod to see details, then click "Install" to download with all dependencies
 5. **Play Modded** - Click "Play Modded" to launch Valheim with your mods enabled
 
@@ -143,19 +157,22 @@ These are local recovery copies; keep your own backup of worlds and manual mods.
 
 Some mod-added objects (buildings, creatures, effects) may render as pink/magenta or with incorrect transparency. Causes include missing Metal shader variants and incompatible material/shader settings. A shader reported as supported can still render incorrectly.
 
-**The 1.1.0 workarounds cover only the objects listed above.** Visual errors can make items or effects hard to see; other shader helpers can also affect shared materials or UI. Report the mod version, affected object and a screenshot. Do not assume that every pink object has the same cause.
+Try [ShaderHelperForMac](#mac-compatibility) first. It fixes many mods, but not all of them. If something stays pink, report the mod version, the object and a screenshot to the author of ShaderHelperForMac. Do not assume that every pink object has the same cause.
 
-### BepInEx Requires Rosetta
+### Rosetta
 
-Macheim's supported modded launch path uses `arch -x86_64` and requires Rosetta on Apple Silicon. The manager app itself has a native Apple Silicon build; that does **not** mean the modded game runs natively on ARM. Experimental native-ARM BepInEx builds are not integrated or supported here.
+On Apple Silicon there are two launch buttons, and you can switch between them at any time:
+
+- **Play Modded** runs the Intel version of the game through Rosetta. Use it for mods that include Intel-only native code.
+- **Play Modded (no Rosetta)** runs the Apple Silicon version of the game. It needs BepInExPack 5.4.2360 or newer. If you installed BepInEx earlier, click **Settings → BepInEx → Update BepInEx** first.
+
+If Rosetta isn't installed and you want to use **Play Modded**, run `softwareupdate --install-rosetta --agree-to-license` in Terminal.
 
 ### Multiplayer and other mod managers
 
 Macheim does not translate mods or synchronize a server's mod requirements. Use the
-required compatible mod versions on every client/server. This release's visual patch
-does not change item stats or network behavior, but cross-platform multiplayer was
-not an end-to-end validation of this release. Future Valheim 1.0 compatibility is not
-guaranteed. r2modman/Thunderstore profile-code import is not supported; Macheim's
+required compatible mod versions on every client/server. Cross-platform multiplayer has
+not been tested end to end. r2modman/Thunderstore profile-code import is not supported; Macheim's
 metadata import/export backend is a different format and is not a PC profile importer.
 
 ### macOS Gatekeeper
@@ -167,7 +184,7 @@ After BepInEx installation, macOS may block some libraries. Macheim automaticall
 | Layer | Technology |
 |-------|-----------|
 | Framework | [Tauri v2](https://tauri.app/) |
-| Backend | Rust (28 source files, 25 Tauri commands) |
+| Backend | Rust |
 | Frontend | React 19 + TypeScript + Tailwind CSS v4 |
 | State | Zustand |
 | UI Icons | Lucide React |
@@ -176,10 +193,11 @@ After BepInEx installation, macOS may block some libraries. Macheim automaticall
 
 Macheim uses Tauri v2 to bridge a Rust backend with a React frontend:
 
-- **Game detection**: Parses Steam's `libraryfolders.vdf` to locate Valheim
+- **Game detection**: Parses Steam's `libraryfolders.vdf` to locate Valheim, then looks for the Mac App Store version in Applications
 - **BepInEx management**: Downloads from Thunderstore, patches config for macOS (`Type = GameObject`), removes Gatekeeper quarantine from dylibs
 - **Mod installation**: Downloads mod ZIPs, extracts to the correct profile directory, resolves dependencies via Kahn's algorithm (topological sort)
-- **Game launch**: Uses `arch -x86_64 env DYLD_INSERT_LIBRARIES=libdoorstop.dylib` to load BepInEx into the game under Rosetta on Apple Silicon; SIP is not disabled
+- **Game launch**: Uses `arch -x86_64` (Rosetta) or `arch -arm64` (native) with `DYLD_INSERT_LIBRARIES=libdoorstop.dylib` to load BepInEx into the game; SIP is not disabled
+- **Mac App Store version**: Unity uses the folder that holds the game app as its working directory. The sandbox can't write there, so a small BepInEx patcher moves the game into its mod folder before any mod loads
 
 ## Contributing
 

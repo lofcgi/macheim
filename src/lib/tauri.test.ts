@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { applyCompatibility, syncMods } from "./tauri";
+import { syncMods } from "./tauri";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn().mockResolvedValue({}) }));
 beforeEach(() => vi.clearAllMocks());
 test("sync sends a boolean, never a UI event or Promise", async () => {
@@ -13,9 +13,4 @@ test("sync sends a boolean, never a UI event or Promise", async () => {
 test("cleanup carries only the names approved in the confirmation", async () => {
   await syncMods(true, ["Manual-Mod"]);
   expect(invoke).toHaveBeenCalledWith("sync_mods", { cleanUnmanaged: true, approvedUnmanaged: ["Manual-Mod"] });
-});
-test("compatibility mutations identify their profile", async () => {
-  const settings = { automatic: false, disabled_rules: [] };
-  await applyCompatibility("Friends", settings);
-  expect(invoke).toHaveBeenCalledWith("apply_compatibility", { profileName: "Friends", settings });
 });

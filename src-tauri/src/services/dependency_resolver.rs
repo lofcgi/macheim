@@ -80,26 +80,22 @@ pub fn resolve_plan(
             self.visiting.insert(id.into());
             let download = self.selected.contains_key(id) || existing.is_none();
             let (dependencies, resolved) = if download {
-                let mut matches = self
-                    .packages
-                    .iter()
-                    .filter(|p| p.full_name == id);
-                let p = matches.next()
-                    .ok_or_else(|| {
-                        invalid(format!(
-                            "Package {id} is missing from this profile's catalog"
-                        ))
-                    })?;
+                let mut candidates = self.packages.iter().filter(|p| p.full_name == id).peekable();
+                if candidates.peek().is_none() {
+                    return Err(invalid(format!(
+                        "Package {id} is missing from this profile's catalog"
+                    )));
+                }
+                let mut matches = candidates.filter_map(|p| {
+                    let v = p.versions.iter().find(|v| v.version_number == version)?;
+                    Some((p, v))
+                });
+                let (p, v) = matches.next().ok_or_else(|| {
+                    invalid(format!("Required version {version} of {id} is unavailable"))
+                })?;
                 if matches.next().is_some() {
                     return Err(invalid(format!("Choose a source for {id}: install this dependency explicitly from Thunderstore or Hexium first. No files were changed.")));
                 }
-                let v = p
-                    .versions
-                    .iter()
-                    .find(|v| v.version_number == version)
-                    .ok_or_else(|| {
-                        invalid(format!("Required version {version} of {id} is unavailable"))
-                    })?;
                 (
                     v.dependencies.clone(),
                     Some(ResolvedDependency {
@@ -243,6 +239,39 @@ mod tests {
             icon: String::new(),
             installed_at: String::new(),
         }
+    }
+    #[test]
+    fn a_pinned_version_missing_from_the_packs_catalog_comes_from_the_other_one() {
+        use crate::models::profile::CatalogSource::{Hexium, Thunderstore};
+        let listed = |name: &str, source, version: &str, deps: Vec<&str>| {
+            let mut p = package(name, deps);
+            p.source = source;
+            p.versions[0].version_number = version.into();
+            p
+        };
+        // As in #35: the pack is on Hexium and pins a version that only Thunderstore has.
+        let all = vec![
+            listed("Pack", Hexium, "1.0.0", vec!["Team-Pieces-1.6.7", "Team-Both-1.0.0"]),
+            listed("Pieces", Hexium, "1.6.6", vec![]),
+            listed("Pieces", Thunderstore, "1.6.7", vec!["Team-Both-1.0.0"]),
+            listed("Both", Thunderstore, "1.0.0", vec![]),
+            listed("Both", Hexium, "1.0.0", vec![]),
+        ];
+        let targets = [("Team-Pack".to_string(), "1.0.0".to_string())];
+        let selected = crate::services::catalog_selection::select_catalog(&all, &[], Some(Hexium));
+        let plan = resolve_plan(&targets, &selected, &[]).unwrap();
+        let source = |name: &str| {
+            let p = plan.iter().find(|p| p.full_name == format!("Team-{name}")).unwrap();
+            (p.source, p.version.as_str())
+        };
+        assert_eq!(source("Pack"), (Hexium, "1.0.0"));
+        assert_eq!(source("Pieces"), (Thunderstore, "1.6.7"));
+        assert_eq!(source("Both"), (Hexium, "1.0.0"));
+        // Without a chosen source, a version that both catalogs have is still ambiguous.
+        let error = resolve_plan(&targets, &all, &[]).unwrap_err().to_string();
+        assert!(error.contains("Choose a source for Team-Both"), "{error}");
+        // A version that neither has is still an error.
+        assert!(resolve_plan(&targets, &selected[..2], &[]).is_err());
     }
     #[test]
     fn missing_dependencies_are_errors_not_successful_partial_plans() {

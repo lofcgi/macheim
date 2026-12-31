@@ -28,7 +28,6 @@ export default function ProfileSelector() {
             name: "Default",
             mods: [],
             description: "",
-            compatibility: { automatic: true, disabled_rules: [] },
             created_at: new Date().toISOString(),
             updated_at: new Date().toISOString(),
           },
