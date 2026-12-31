@@ -11,6 +11,7 @@
 - **Private data when sharing.** The Share panel warns that settings can hold passwords, keys and personal folder names, and lets the user choose files and folders. Files that seem to hold one start unticked. This is a hint and can miss things.
 - **Checks on a file from someone else.** It is read in memory first. Refused: paths that leave the folder, absolute paths, links and special files, more than 10,000 files, more than 100 MB unpacked (counted while unpacking, not taken from the archive), lists for another game, unsafe mod names and YAML aliases. Left out: anything that isn't a settings, text, image or sound file, programs renamed to look like one, hidden files, files over 10 MB, files outside the settings folder and `BepInEx.cfg`.
 - **Keep a mod at its version** (#22, pumrum). **Keep version** in Installed Mods leaves a mod out of update checks and **Update all**. **Change version** still works on it and keeps the setting.
+- **New app icon.** Until now the app had the default icon of its framework. The new one is the M from the website, in the shape and margins of macOS icons, with a separate drawing for 16 and 32 pixels. The sidebar and the first setup screen show it too, instead of a shield. The sources are in `src-tauri/icons/source`, and `scripts/make-icons.sh` draws all sizes.
 - The old `export_profile` and `import_profile` commands, which no screen used, are replaced.
 
 ## QA — 2026-12-31

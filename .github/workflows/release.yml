@@ -69,6 +69,7 @@ jobs:
             - The file is the `.r2z` format of r2modman and Gale, and **Import** also takes files and profile codes from those apps.
             - Settings files can hold passwords. Macheim leaves the ones where it spots something private unticked, so check the list before you save.
             - **Keep a mod at its version** (#22). **Keep version** in Installed Mods leaves a mod out of update checks and **Update all**, for example to match your server.
+            - **New app icon.**
             - 1.4.0 and later can install this update from inside Macheim. 1.3.3 and older have no updater, so download it once by hand.
 
             ### Good to know

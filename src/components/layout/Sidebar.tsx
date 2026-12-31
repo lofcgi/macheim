@@ -74,9 +74,7 @@ export default function Sidebar() {
       {/* Logo / Title */}
       <div className="px-5 py-5 border-b border-[var(--color-border-subtle)]">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-[var(--color-accent-amber)] to-orange-700 flex items-center justify-center">
-            <Shield size={20} className="text-white" />
-          </div>
+          <img src="/icon.svg" alt="" className="w-9 h-9" />
           <div>
             <h1 className="text-sm font-bold tracking-wide text-[var(--color-text-primary)] leading-tight">
               MACHEIM

@@ -131,9 +131,7 @@ export default function SetupWizard() {
       <div className="w-full max-w-lg px-4">
         {/* Logo */}
         <div className="flex flex-col items-center mb-10">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[var(--color-accent-amber)] to-orange-700 flex items-center justify-center mb-4 shadow-lg shadow-orange-900/40">
-            <Shield size={36} className="text-white" />
-          </div>
+          <img src="/icon.svg" alt="" className="w-16 h-16 mb-4 drop-shadow-lg" />
           <h1 className="text-2xl font-bold text-[var(--color-text-primary)] tracking-tight">
             Macheim
           </h1>
