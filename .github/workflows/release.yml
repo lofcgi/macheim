@@ -75,7 +75,7 @@ jobs:
 
             ### What's new in 1.6.0
             - **New look and icon.** You see about 20 mods at once instead of 4.
-            - **Faster on Apple Silicon.** **Play Modded (no Rosetta)** is the first button now. On an M4 Pro with 28 mods, the game started in about a third less time and the frame rate was 19 to 51% higher. The Rosetta button is still there.
+            - **Faster on Apple Silicon.** **Play Modded** starts the game without Rosetta now. On an M4 Pro with 28 mods, the game started in about a third less time and the frame rate was 19 to 51% higher. If a mod doesn't load that way, use the smaller button, **Play Modded (Rosetta)**. If your BepInEx is older than 5.4.2360, click **Settings → Update BepInEx** first.
             - **Share your mods with a friend** (#36, thanks tavurth). **Profiles → Share** saves your mods, their exact versions and the settings you pick as a file or a code. **Import** also opens the ones from r2modman and Gale.
             - **Keep a mod at its version** (#22), so updates leave it alone, for example to match your server.
             - **Install a mod from a file**, for example from Nexus Mods.

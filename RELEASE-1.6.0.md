@@ -5,7 +5,7 @@ There was no 1.5.0. Its changes are part of this release.
 ## New
 
 - **New look**, the same as on the website, and a new icon: a goat that carries your packs. Mods are rows now, so about 20 fit in the window instead of 4. All side panels work with the keyboard and close with Escape.
-- **Play Modded (no Rosetta) comes first** on Apple Silicon. On an M4 Pro with 28 mods, starting the game took 36% less time than with Rosetta, and the frame rate was 19 to 51% higher. The Rosetta button is still there for mods with Intel-only code.
+- **Play Modded starts the game without Rosetta** on Apple Silicon. Up to 1.4.4 it used Rosetta. On an M4 Pro with 28 mods, starting the game took 36% less time than with Rosetta, and the frame rate was 19 to 51% higher. The smaller button, **Play Modded (Rosetta)**, is for mods with Intel-only code. With a BepInExPack older than 5.4.2360 or a game without an Apple Silicon version, Play Modded goes through Rosetta as before. `macheim-cli play` decides the same way, and `--rosetta` forces Rosetta.
 - **Share a profile** (#36, tavurth). **Profiles → Share** saves a `.r2z` file with the mod list, the exact versions, which mods are off or kept, each mod's catalog and the settings files the user ticks. It can also make a **code**, which uploads the same things to Thunderstore after a warning. **Profiles → Import** reads files and codes from Macheim, r2modman, Thunderstore Mod Manager and Gale, shows the list first and makes a new profile.
   - Mods are never in the file. Import downloads the exact versions of the list and changes nothing else: not the active profile, and not the game folder.
   - Mods that neither catalog offers, and mods installed by hand, are named.
@@ -33,7 +33,7 @@ There was no 1.5.0. Its changes are part of this release.
 
 Automatic tests, on an Apple Silicon Mac:
 
-- `cargo test --lib`: 113 passed, 6 ignored (live-network tests, run separately and passed). `cargo test --test cli`: 18 passed, with the real program against a stand-in server and game folder. `npm test`: 57 passed. `npm run build` and `npm run verify:release` pass.
+- `cargo test --lib`: 114 passed, 6 ignored (live-network tests, run separately and passed). `cargo test --test cli`: 18 passed, with the real program against a stand-in server and game folder. `npm test`: 61 passed. `npm run build` and `npm run verify:release` pass.
 - **Mods installed by hand** (#1): files in nine different shapes stay byte for byte the same through start, install, update, turning off and on, undo, remove, export, import, copy, switch and delete.
 
 With the live catalogs and separate home folders, while the parts were built:
@@ -44,6 +44,7 @@ With the live catalogs and separate home folders, while the parts were built:
 - **The app and the tool at the same time**: 2,040 changes by the app and 182 by the tool on the same profiles in 25 seconds, and nothing was lost or mixed up.
 - **A blocked server**, imitated with a proxy that refused, cut, garbled or delayed the answers: a clear message within 15 seconds and no change to the profile. After choosing another server, the list and a mod were downloaded.
 - **r2modman 3.2.23**: its own code read a file from Macheim and wrote one that Macheim imported, with the same mods, versions and settings. **Gale**: its own types read Macheim's file, and Macheim imported a file written by them.
+- **Play Modded** in the built app and `macheim-cli play`, with a stand-in for the game: they started its Apple Silicon version with BepInEx's loader. With a loader or a game without an Apple Silicon version they chose Rosetta, which this Mac doesn't have, and said so. After **Update BepInEx** they started without Rosetta again.
 - **The new screens** in the built app, clicked through by a script: first setup, installing, turning off, keeping, changing and removing mods, installing a file and a pack, editing settings, sharing, importing, switching and restoring profiles, Settings. They were also checked with the keyboard only, with reduced motion and in the smallest window.
 
 In the game (macOS 26, M4 Pro, a copy of the Steam game, a new world):
