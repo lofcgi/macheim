@@ -13,6 +13,7 @@
 - **Keep a mod at its version** (#22, pumrum). **Keep version** in Installed Mods leaves a mod out of update checks and **Update all**. **Change version** still works on it and keeps the setting.
 - **New app icon.** Until now the app had the default icon of its framework. The new one is the M from the website, in the shape and margins of macOS icons, with a separate drawing for 16 and 32 pixels. The sidebar and the first setup screen show it too, instead of a shield. The sources are in `src-tauri/icons/source`, and `scripts/make-icons.sh` draws all sizes.
 - The old `export_profile` and `import_profile` commands, which no screen used, are replaced.
+- The hint about **Full Disk Access** for the App Store version says that updating Macheim can reset it too, not only updating macOS.
 
 ## QA — 2026-12-31
 

@@ -4,6 +4,8 @@ on:
   push:
     tags:
       - 'v*'
+  # Without a tag it builds, signs, notarizes and checks everything, but uploads nothing.
+  workflow_dispatch:
 
 jobs:
   release:
@@ -50,14 +52,21 @@ jobs:
           npm test
           cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
 
-      - name: Build and release
-        uses: tauri-apps/tauri-action@v1
+      # The only step that gets the secrets, so the action is pinned to a commit.
+      - name: Build, sign, notarize, check and upload a draft
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # action-v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
         with:
-          tagName: ${{ github.ref_name }}
+          tauriScript: ./scripts/notarized-tauri.sh
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
           releaseName: 'Macheim ${{ github.ref_name }}'
           releaseBody: |
             ## Macheim ${{ github.ref_name }}
@@ -75,7 +84,7 @@ jobs:
             ### Good to know
             Mods you installed by hand can't be shared, only named. Mods that Thunderstore and Hexium no longer offer are listed when you import.
             Import only from people you trust: mods are programs.
-            If Macheim can't open the App Store version's data, for example after a macOS update, open **System Settings → Privacy & Security → Full Disk Access** and turn Macheim off and on again.
+            If Macheim can't open the App Store version's data, for example after an update of macOS or Macheim, open **System Settings → Privacy & Security → Full Disk Access** and turn Macheim off and on again.
             Using Thunderstore and Hexium together needs both catalogs to load, and doesn't guarantee that arbitrary mods work together.
             See RELEASE-1.5.0.md for what was tested and what wasn't.
 

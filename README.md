@@ -122,10 +122,10 @@ game. Macheim puts BepInEx, mods and configs here instead:
 2. Open Macheim and install BepInEx. If macOS asks about accessing data from other apps, allow it.
 3. Install mods and click **Play Modded**.
 
-**If Macheim can't find or open Valheim's data, or it stopped working after a macOS update:**
+**If Macheim can't find or open Valheim's data, or it stopped working after an update:**
 open **System Settings → Privacy & Security → Full Disk Access** and turn **Macheim** on. If it
-is already on, turn it off and on again, then restart Macheim. A macOS update can reset this
-permission.
+is already on, turn it off and on again, then restart Macheim. Updating macOS or Macheim can
+reset this permission.
 
 If both versions are installed, Macheim uses the Steam one unless you choose the other in
 **Settings**. Mods that write next to the game app itself can still fail, because the sandbox
