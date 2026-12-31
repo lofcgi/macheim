@@ -43,7 +43,7 @@ pub fn ensure_game_stopped() -> AppResult<()> {
 
 /// Check if running on Apple Silicon.
 pub fn is_apple_silicon() -> bool {
-    let output = Command::new("sysctl")
+    let output = Command::new("/usr/sbin/sysctl")
         .arg("-n")
         .arg("hw.optional.arm64")
         .output();
@@ -278,6 +278,7 @@ pub fn has_arm64_slice(path: &Path) -> std::io::Result<bool> {
 fn rosetta_runs() -> AppResult<bool> {
     let status = Command::new("/usr/bin/arch")
         .args(["-x86_64", "/usr/bin/true"])
+        .stderr(std::process::Stdio::null())
         .status()?;
     Ok(status.success())
 }
