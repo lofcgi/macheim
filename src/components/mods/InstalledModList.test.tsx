@@ -15,7 +15,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 test("batch updates require confirmation and use one profile-scoped transaction", async () => {
-  vi.mocked(checkModUpdates).mockResolvedValue([{ full_name: mod.full_name, name: mod.name, current_version: "1.1.8", latest_version: "1.1.9" }]);
+  vi.mocked(checkModUpdates).mockResolvedValue({ updates: [{ full_name: mod.full_name, name: mod.name, current_version: "1.1.8", latest_version: "1.1.9" }], moved: [], unsupported: [] });
   vi.mocked(updateMods).mockResolvedValue([{ ...mod, version: "1.1.9" }]);
   vi.mocked(confirm).mockResolvedValue(false);
   render(<InstalledModList />); await screen.findByText("Wizardry");
@@ -65,7 +65,7 @@ test("opens the version picker from the installed mod's own catalog", async () =
 });
 test("keeping a version drops its offered update and can be undone", async () => {
   vi.mocked(getInstalledMods).mockResolvedValue([{ ...mod, source: "thunderstore" }]);
-  vi.mocked(checkModUpdates).mockResolvedValue([{ full_name: mod.full_name, name: mod.name, current_version: "1.1.8", latest_version: "1.1.9" }]);
+  vi.mocked(checkModUpdates).mockResolvedValue({ updates: [{ full_name: mod.full_name, name: mod.name, current_version: "1.1.8", latest_version: "1.1.9" }], moved: [], unsupported: [] });
   render(<InstalledModList />); await screen.findByText("Wizardry");
   fireEvent.click(screen.getByText("Check updates"));
   await screen.findByText("Update all (1)");

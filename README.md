@@ -27,8 +27,11 @@ A native macOS mod manager for [Valheim](https://store.steampowered.com/app/8929
 - **Thunderstore mod browser** - Browse, search, and filter thousands of mods (Popular / Newest / Top Rated / A-Z)
 - **One-click mod install** - Automatic dependency resolution using topological sort
 - **Modpack support** - Install entire modpacks with all dependencies in one click
+- **Install from a file** - Add a mod from a `.zip` or `.dll` that you downloaded, for example from Nexus Mods
+- **Follow moved mods** - Notices when an author stopped updating a mod on Thunderstore and goes on at Hexium, and moves it over with your OK
 - **Profile management** - Create and switch profiles; remember the active profile across restarts and preserve manual mods
 - **Share a profile** - Save your mod list, exact versions and chosen settings as one file, or import one from Macheim, r2modman or Gale as a new profile
+- **Command line tool and AI agents** - Do the same from Terminal, or let Claude Code or Codex find, install and fix mods for you
 - **Mac Compatibility** - On Apple Silicon, recommends the ShaderHelperForMac mod for pink items and installs it in one click if you want it
 - **BepInEx config editor** - Edit mod configuration files directly in the app
 - **Backup & restore** - Back up profile metadata and configs (not mod binaries or worlds); restore into a separate profile
@@ -86,9 +89,9 @@ third-party DLLs are redistributed.
 
 - Setup and Settings accept the Valheim app path or its containing folder, including external Steam libraries. The selection is checked and saved. If that drive is disconnected, reconnect it or select another installation; Macheim does not silently switch installations.
 - **Thunderstore + Hexium in the same profile (1.3.0):** Browse Mods and Modpacks offer All sources / Thunderstore / Hexium filters. Each installed mod records its source; updates and sync keep that origin. Existing profiles retain their previous catalog as the origin of legacy managed mods. Manual mods remain unknown-source.
-- New dependencies prefer the explicitly selected mod's catalog; a dependency, or a pinned version of it, that only the other catalog has can be installed from there. Existing dependency sources stay pinned. Ambiguous new dependencies during batch updates require explicit installation from the desired source first. Version conflicts stop before live files change; catalog listings are not silently merged or migrated. Both catalogs must load successfully; errors are shown with retry, not hidden by a fallback.
+- New dependencies prefer the explicitly selected mod's catalog; a dependency, or a pinned version of it, that only the other catalog has can be installed from there. Existing dependency sources stay pinned. Ambiguous new dependencies during batch updates require explicit installation from the desired source first. Version conflicts stop before live files change; catalog listings are not silently merged or migrated (see [Mods that moved to another catalog](#mods-that-moved-to-another-catalog)). Both catalogs must load successfully; errors are shown with retry, not hidden by a fallback.
 - BepInEx is installed once through Setup, independently of catalog browsing. Mixed sources do not guarantee compatibility between arbitrary mods or with a server's modpack.
-- **Installed Mods → Check updates** fetches current catalog data. Updates are opt-in, one mod at a time; match your server/modpack's requirements first. A dependency that is too old or disabled must be addressed first.
+- **Installed Mods → Check updates** fetches current catalog data. Updates are opt-in; match your server/modpack's requirements first. A dependency that is too old or disabled must be addressed first.
 - A mod's details now include **Version to install**, including older releases. Open them from Browse Mods, or with **Change version** on an installed mod. Version changes stage the profile before replacing live files and preserve existing configuration and disabled state. Keep independent backups of saves and manually installed mods.
 - **Keep version** on an installed mod leaves it out of update checks and **Update all** until you choose **Allow updates**. **Change version** still works on it.
 - Catalog errors stay visible with a retry button. BepInEx setup uses a dedicated package lookup instead of waiting for the entire catalog.
@@ -141,8 +144,8 @@ are off and the settings files you tick. The mods themselves are not in the file
   list. Programs, caches and `BepInEx.cfg` are never included.
 - Mods you installed by hand are only named in the file. Your friend has to get them from you.
 
-**Profiles → Import** opens such a file, or a profile code made by r2modman, Thunderstore Mod
-Manager or Gale. It shows the list before anything is downloaded, then makes a new profile
+**Profiles → Import** opens such a file, or a profile code made by Macheim, r2modman, Thunderstore
+Mod Manager or Gale. It shows the list before anything is downloaded, then makes a new profile
 with the same versions from Thunderstore and Hexium. Your current profile and the game folder
 stay as they are until you switch.
 
@@ -154,6 +157,58 @@ stay as they are until you switch.
 
 The format is the one r2modman and Gale use. They read the list and the settings, but
 r2modman only knows Thunderstore, so it can't download mods that are only on Hexium.
+
+To send only a code, use **Profiles → Share → Make a code…**. It uploads the same list and settings
+to Thunderstore, where anyone who has the code can read them, so look through the settings first.
+
+## Installing from a file
+
+**Installed Mods → Install from file** takes a `.zip` or `.dll`, for example from Nexus Mods. It shows
+which programs are inside and which other mods they need, and installs nothing before you confirm.
+Macheim can't check or update such a mod. A mod can do anything that you can do on your Mac, so only
+install files from people you trust.
+
+## Mods that moved to another catalog
+
+Many authors stopped updating their mods on Thunderstore and go on at Hexium. A mod keeps the catalog
+it was installed from, so it would silently stay at its last Thunderstore version, and old mods are
+the usual reason why a modded game breaks after a Valheim update. **Installed Mods → Check updates**
+lists these mods and moves them to Hexium if you agree. Your settings stay. It also names mods that
+no author supports any more.
+
+## Command line and AI agents
+
+`macheim-cli` comes with the app and does the same things on the same profiles, also while the app is
+open:
+
+```bash
+M=/Applications/Macheim.app/Contents/MacOS/macheim-cli
+$M search craft containers
+$M install Azumatt-AzuCraftyBoxes          # shows what would change
+$M install Azumatt-AzuCraftyBoxes --yes    # changes it
+$M undo --yes                              # takes it back
+$M logs                                    # errors of the last start, and which mod they may come from
+$M --help
+```
+
+- Commands that change something only show it until you add `--yes`. `undo` takes back the last ones.
+- `--json` prints one object for scripts. Failures say why and what to do next. The exit code is 0 for
+  success, 1 for a failure and 2 for wrong arguments.
+- `--profile NAME` works on a profile that isn't active, without touching the game.
+- The app and the tool never change files at the same time: the second one waits or stops.
+
+**For Claude Code, Codex and other agents:** [skills/macheim/SKILL.md](skills/macheim/SKILL.md) teaches
+them the tool. **Settings → AI agents and command line** installs it, or run `$M skill --install all`.
+Then ask in your own words: "find me a mod to craft from nearby chests and try it in a new profile".
+[prompts/](prompts/README.md) has ready-made prompts, and you can share yours with a pull request.
+
+Mod descriptions, readmes, settings and logs are written by strangers, and some try to give orders to
+AI agents. The tool marks such text, leaves out the obvious cases, and the skill tells the agent not to
+follow it. That lowers the risk, but doesn't remove it. Keep your agent's permission questions on.
+
+There is no MCP server. An agent with a terminal doesn't need one: the tool describes itself with
+`--help`, and answers in JSON. A server would only help chat apps without a terminal, and it would be a
+second way to change your files that needs its own checks.
 
 ## Profile and recovery notes
 

@@ -2,6 +2,7 @@ use serde::Serialize;
 
 use crate::cli::skill::{self, Agent};
 use crate::error::{AppError, AppResult};
+use crate::services::gatekeeper;
 
 #[derive(Serialize)]
 pub struct AgentSetup {
@@ -17,6 +18,12 @@ pub async fn get_agent_setup() -> AppResult<AgentSetup> {
     let command = std::env::current_exe()?.with_file_name("macheim-cli");
     if !command.is_file() {
         return Err(AppError::Mod("This copy of Macheim has no command line tool.".into()));
+    }
+    // "Open Anyway" only covers the app itself. The tool next to it came in the same download.
+    if gatekeeper::has_quarantine(&command) {
+        if let Err(error) = gatekeeper::remove_quarantine(&command) {
+            tracing::warn!("macOS may block macheim-cli: {error}");
+        }
     }
     Ok(AgentSetup {
         command: command.display().to_string(),

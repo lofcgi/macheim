@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { ListSkeleton } from "../common/LoadingSkeleton";
 import { useModStore } from "../../store/modStore";
-import { checkModUpdates, updateMods, type ModUpdate } from "../../lib/tauri";
+import { checkModUpdates, updateMods, type ModUpdate, type UpdateCheck } from "../../lib/tauri";
 import { useProfileStore } from "../../store/profileStore";
 import { useAppStore } from "../../store/appStore";
 import { confirm } from "@tauri-apps/plugin-dialog";
@@ -18,6 +18,7 @@ import { loadCatalog } from "../../lib/catalog";
 import type { InstalledMod } from "../../lib/types";
 import { ShaderHelperBanner } from "../compatibility/ShaderHelper";
 import InstallFile from "./InstallFile";
+import AbandonedMods from "./AbandonedMods";
 import {
   getInstalledMods,
   toggleMod,
@@ -39,6 +40,7 @@ export default function InstalledModList() {
   const [uninstallingMod, setUninstallingMod] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [updates, setUpdates] = useState<ModUpdate[]>([]);
+  const [abandoned, setAbandoned] = useState<Omit<UpdateCheck, "updates">>({ moved: [], unsupported: [] });
   const [checking, setChecking] = useState(false);
   const [updating, setUpdating] = useState<string | null>(null);
   const [openingVersions, setOpeningVersions] = useState<string | null>(null);
@@ -59,8 +61,10 @@ export default function InstalledModList() {
     try {
       const result = await checkModUpdates();
       if (useProfileStore.getState().activeProfile !== activeProfile) return;
-      setUpdates(result);
-      addToast({ type: "info", message: result.length ? `${result.length} updates available. Check server/modpack requirements before updating.` : "No newer versions found in this profile's catalog." });
+      const { updates, ...rest } = result;
+      setUpdates(updates);
+      setAbandoned(rest);
+      addToast({ type: "info", message: updates.length ? `${updates.length} updates available. Check server/modpack requirements before updating.` : "No newer versions found in this profile's catalog." });
     } catch (err) { addToast({ type: "error", message: `Update check failed: ${err}` }); }
     finally { setChecking(false); }
   }
@@ -201,6 +205,7 @@ export default function InstalledModList() {
   return (
     <div>
       <ShaderHelperBanner />
+      <AbandonedMods {...abandoned} installed={installedMods} profile={activeProfile} busy={updating !== null} setBusy={(busy) => setUpdating(busy ? "batch" : null)} />
       {/* Search + Stats */}
       <div className="flex flex-col gap-4 mb-6">
         <div className="relative">

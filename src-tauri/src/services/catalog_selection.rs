@@ -43,6 +43,57 @@ pub fn validate_target_source(installed: &[InstalledMod], name: &str, requested:
     Ok(())
 }
 
+/// A mod whose author gave up its copy in one catalog and goes on in the other.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Moved {
+    pub full_name: String,
+    pub name: String,
+    pub current_version: String,
+    pub latest_version: String,
+    pub source: CatalogSource,
+}
+
+/// Mods that get no more updates where they came from. The first list goes on in the other catalog,
+/// the second (full names) is not supported anywhere. Macheim only shows this: the same name in the
+/// other catalog is strong evidence, not proof, so the user decides.
+pub fn abandoned(installed: &[InstalledMod], packages: &[ThunderstorePackage]) -> (Vec<Moved>, Vec<String>) {
+    let mut copies: HashMap<&str, Vec<&ThunderstorePackage>> = HashMap::new();
+    for p in packages.iter().filter(|p| !p.versions.is_empty()) {
+        copies.entry(&p.full_name).or_default().push(p);
+    }
+    let (mut moved, mut unsupported) = (Vec::new(), Vec::new());
+    for m in installed.iter().filter(|m| !m.keep_version && m.version != "0.0.0") {
+        let (Some(origin), Some(copies)) = (m.source, copies.get(m.full_name.as_str())) else { continue };
+        if copies.iter().any(|p| p.source == origin && !p.is_deprecated) {
+            continue;
+        }
+        let version = |v: &str| semver::Version::parse(v).ok();
+        let other = copies.iter().find(|p| p.source != origin && !p.is_deprecated && version(&p.versions[0].version_number) >= version(&m.version));
+        match other {
+            Some(p) => moved.push(Moved {
+                full_name: m.full_name.clone(),
+                name: m.name.clone(),
+                current_version: m.version.clone(),
+                latest_version: p.versions[0].version_number.clone(),
+                source: p.source,
+            }),
+            None if copies.iter().all(|p| p.is_deprecated) => unsupported.push(m.full_name.clone()),
+            None => {}
+        }
+    }
+    (moved, unsupported)
+}
+
+/// The same mods as if these had been installed from `source`, to plan a move.
+pub fn with_source(installed: &[InstalledMod], names: &[&str], source: CatalogSource) -> Vec<InstalledMod> {
+    installed.iter().cloned().map(|mut m| {
+        if m.source.is_some() && names.contains(&m.full_name.as_str()) {
+            m.source = Some(source);
+        }
+        m
+    }).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -90,6 +141,29 @@ mod tests {
         let selected = select_catalog(&entries, &[installed(Some(Hexium))], Some(Hexium));
         assert_eq!(selected.len(), 1);
         assert_eq!(selected[0].source, Hexium);
+    }
+    #[test]
+    fn notices_a_mod_that_goes_on_in_the_other_catalog() {
+        use CatalogSource::*;
+        let with = |source, version: &str, deprecated| {
+            let mut p = package(source);
+            p.is_deprecated = deprecated;
+            p.versions = vec![serde_json::from_value(serde_json::json!({"name":"Mod","full_name":"","description":"","icon":"","version_number":version,"dependencies":[],"download_url":"","downloads":0,"date_created":""})).unwrap()];
+            p
+        };
+        let mine = [installed(Some(Thunderstore))];
+        let (moved, unsupported) = abandoned(&mine, &[with(Thunderstore, "1.0.0", true), with(Hexium, "1.2.0", false)]);
+        assert_eq!((moved.len(), moved[0].latest_version.as_str(), moved[0].source), (1, "1.2.0", Hexium));
+        assert!(unsupported.is_empty());
+        assert_eq!(with_source(&mine, &["Team-Mod"], Hexium)[0].source, Some(Hexium));
+        // Still supported where it is, older over there, or nowhere supported
+        assert_eq!(abandoned(&mine, &[with(Thunderstore, "1.0.0", false), with(Hexium, "1.2.0", false)]), (vec![], vec![]));
+        assert_eq!(abandoned(&mine, &[with(Thunderstore, "1.0.0", true), with(Hexium, "0.9.0", false)]), (vec![], vec![]));
+        assert_eq!(abandoned(&mine, &[with(Thunderstore, "1.0.0", true)]), (vec![], vec!["Team-Mod".to_string()]));
+        // A kept version and a mod added by hand are the user's business.
+        let mut kept = installed(Some(Thunderstore));
+        kept.keep_version = true;
+        assert_eq!(abandoned(&[kept, installed(None)], &[with(Thunderstore, "1.0.0", true)]), (vec![], vec![]));
     }
     #[test]
     fn legacy_profiles_pin_to_old_catalog_without_relabeling_manual_mods() {

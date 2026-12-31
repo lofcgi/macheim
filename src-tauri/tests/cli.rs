@@ -24,6 +24,11 @@ fn package(source: &str, owner: &str, name: &str, versions: &[(&str, &[&str])]) 
         "date_updated": "2026-12-01T00:00:00Z", "is_deprecated": false, "rating_score": 1, "versions": versions, "categories": ["Mods"]})
 }
 
+fn deprecated(mut package: Value) -> Value {
+    package["is_deprecated"] = true.into();
+    package
+}
+
 /// The package that a test address describes.
 fn download(url: String) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<u8>, macheim_lib::error::AppError>> + Send>> {
     Box::pin(async move {
@@ -64,8 +69,14 @@ impl Mac {
             package("thunderstore", "Team", "Offline", &[("1.0.0", &["Team-Library-1.0.0"])]),
             package("thunderstore", "Other", "Boats", &[("9.0.0", &[])]),
             package("thunderstore", "Team", "Both", &[("1.0.0", &[])]),
+            deprecated(package("thunderstore", "Team", "Moved", &[("1.0.0", &["Team-Library-1.0.0"])])),
+            deprecated(package("thunderstore", "Team", "Gone", &[("1.0.0", &[])])),
         ]);
-        let hexium = json!([package("hexium", "Team", "Both", &[("1.0.0", &[])]), package("hexium", "Hex", "Only", &[("1.0.0", &[])])]);
+        let hexium = json!([
+            package("hexium", "Team", "Both", &[("1.0.0", &[])]),
+            package("hexium", "Hex", "Only", &[("1.0.0", &[])]),
+            package("hexium", "Team", "Moved", &[("1.2.0", &["Team-Library-1.5.0"])]),
+        ]);
         for (name, catalog) in [("thunderstore", thunderstore), ("hexium", hexium)] {
             let cache = mac.data().join("cache").join(name);
             std::fs::create_dir_all(&cache).unwrap();
@@ -183,6 +194,28 @@ fn updates_leave_kept_mods_out() {
     mac.fails("update Team-Boats", "version_kept");
     mac.ok("update --yes");
     assert_eq!(mac.mods("Default"), [("Team-Boats".into(), "1.0.0".into(), true), ("Team-Library".into(), "2.0.0".into(), true)]);
+}
+
+#[test]
+fn a_mod_that_moved_to_the_other_catalog_is_followed_only_when_asked() {
+    let mac = Mac::new();
+    mac.ok("install Team-Moved Team-Gone --source thunderstore --yes");
+    mac.ok("disable Team-Moved --yes");
+    let shown = mac.ok("update Team-Moved");
+    assert_eq!(shown["changes"], json!([]));
+    assert!(shown["warnings"][0].as_str().unwrap().contains("hexium: Team-Moved 1.2.0"), "{shown}");
+    assert!(shown["next"][0].as_str().unwrap().starts_with("macheim-cli update Team-Moved --moved"), "{shown}");
+    assert!(mac.ok("update")["warnings"][0].as_str().unwrap().contains("Team-Gone"));
+    assert!(mac.fails("install Team-Moved --source hexium", "other_source")["next"][0].as_str().unwrap().ends_with("update Team-Moved --moved"));
+
+    let done = mac.ok("update Team-Moved --moved --yes");
+    assert_eq!(changes(&done), ["update Team-Library 1.5.0", "update Team-Moved 1.2.0"]);
+    let list = mac.ok("list")["mods"].clone();
+    let moved = list.as_array().unwrap().iter().find(|m| m["mod"] == "Team-Moved").unwrap();
+    assert_eq!((&moved["version"], &moved["source"], &moved["enabled"]), (&json!("1.2.0"), &json!("hexium"), &json!(false)));
+    assert_eq!(mac.ok("update Team-Moved --moved")["changes"], json!([]), "only once");
+    mac.ok(&format!("undo {} --yes", done["undo"].as_str().unwrap()));
+    assert_eq!(mac.ok("update Team-Moved")["warnings"].as_array().unwrap().len(), 1, "back at the old catalog");
 }
 
 #[test]

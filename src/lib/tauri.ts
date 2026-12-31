@@ -67,8 +67,11 @@ export async function installMod(fullName: string, version: string, source?: Cat
 }
 
 export interface ModUpdate { full_name: string; name: string; current_version: string; latest_version: string }
-export async function checkModUpdates(): Promise<ModUpdate[]> {
-  return invoke<ModUpdate[]>("check_mod_updates");
+/** A mod that gets no more updates in its catalog, while its author goes on in the other one. */
+export interface MovedMod extends ModUpdate { source: CatalogSource }
+export interface UpdateCheck { updates: ModUpdate[]; moved: MovedMod[]; unsupported: string[] }
+export async function checkModUpdates(): Promise<UpdateCheck> {
+  return invoke<UpdateCheck>("check_mod_updates");
 }
 export async function changeModVersion(fullName: string, version: string, source?: CatalogSource): Promise<InstalledMod[]> {
   return invoke<InstalledMod[]>("change_mod_version", { fullName, version, source });
@@ -232,8 +235,9 @@ export async function launchVanilla(): Promise<void> {
   return invoke("launch_vanilla");
 }
 
-export async function updateMods(targets: [string, string][], profileName: string): Promise<InstalledMod[]> {
-  return invoke("update_mods", { targets, profileName });
+/** With `moveTo`, the mods come from that catalog from now on. */
+export async function updateMods(targets: [string, string][], profileName: string, moveTo?: CatalogSource): Promise<InstalledMod[]> {
+  return invoke("update_mods", { targets, profileName, moveTo });
 }
 
 export type DownloadCdn = "automatic" | "cloudflare" | "google" | "hetzner";

@@ -13,6 +13,8 @@ use crate::models::InstalledMod;
 
 const MAX_LOG: u64 = 64 * 1024 * 1024;
 const MAX_SHOWN: usize = 25;
+/// Where errors come from that no plugin wrote.
+const GAME: &str = "Valheim";
 
 #[derive(Debug)]
 struct Problem {
@@ -35,18 +37,53 @@ struct Log {
     problems: Vec<Problem>,
 }
 
+impl Log {
+    /// The index of this problem. The same one is only counted again.
+    fn add(&mut self, level: &str, source: &str, message: String, loading: &Option<String>) -> usize {
+        if let Some(i) = self.problems.iter().position(|p| p.source == source && p.message == message) {
+            self.problems[i].times += 1;
+            return i;
+        }
+        self.problems.push(Problem { level: level.to_lowercase(), source: source.into(), message, trace: vec![], while_loading: loading.clone(), times: 1 });
+        self.problems.len() - 1
+    }
+}
+
+impl Problem {
+    /// The error ended a thread of the game. Whatever waits for that thread waits forever.
+    fn can_hang(&self) -> bool {
+        self.source == GAME && self.trace.iter().any(|line| line.contains("ThreadHelper.ThreadStart"))
+    }
+
+    /// Names from the game that a mod asked for and that are gone, as they are written in its DLL.
+    fn gone(&self) -> Vec<String> {
+        static MEMBER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:Field|Method) not found: .*?\.(\w+)\.\.?(\w+)(?:\(| Due to|$)").unwrap());
+        static PATCHED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"DMD<(\w+)::").unwrap());
+        let Some(c) = MEMBER.captures(&self.message) else { return vec![] };
+        let patched = self.trace.iter().find_map(|line| PATCHED.captures(line)).map(|c| c[1].to_owned());
+        [Some(c[1].to_owned()), (&c[2] != "ctor").then(|| c[2].to_owned()), patched].into_iter().flatten().collect()
+    }
+}
+
 fn parse(text: &str, warnings: bool) -> Log {
     static LINE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\[(Message|Info|Warning|Error|Fatal|Debug) *: *(.*?)\] ?(.*)$").unwrap());
     static LOADING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^Loading \[(.+?)\]").unwrap());
     static STAMP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d\d/\d\d/\d{4} \d\d:\d\d:\d\d: ").unwrap());
+    // The game writes its own errors without a prefix.
+    static RAW: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:(?:\w+\.)*\w*Exception: |Desired shader compiler platform)").unwrap());
     let mut log = Log::default();
     let mut loading: Option<String> = None;
     let mut open: Option<usize> = None;
     for line in text.lines() {
         let Some(c) = LINE.captures(line) else {
-            // Stack traces follow their error without a prefix.
-            if let Some(problem) = open.map(|i| &mut log.problems[i]) {
-                if problem.times == 1 && problem.trace.len() < 12 && !line.trim().is_empty() {
+            if line.trim().is_empty() {
+                // The loader's messages can hold empty lines, the game's own end with one.
+                open = open.filter(|i| log.problems[*i].source != GAME);
+            } else if open.is_none_or(|i| log.problems[i].source == GAME) && RAW.is_match(line) {
+                open = Some(log.add("error", GAME, line.trim().into(), &loading));
+            } else if let Some(problem) = open.map(|i| &mut log.problems[i]) {
+                // Stack traces follow their error without a prefix.
+                if problem.times == 1 && problem.trace.len() < 12 {
                     problem.trace.push(line.trim().into());
                 }
             }
@@ -76,17 +113,7 @@ fn parse(text: &str, warnings: bool) -> Log {
         if !(matches!(level, "Error" | "Fatal") || skipped || (warnings && level == "Warning")) {
             continue;
         }
-        let known = log.problems.iter().position(|p| p.source == source && p.message == message);
-        open = Some(match known {
-            Some(i) => {
-                log.problems[i].times += 1;
-                i
-            }
-            None => {
-                log.problems.push(Problem { level: level.to_lowercase(), source: source.into(), message, trace: vec![], while_loading: loading.clone(), times: 1 });
-                log.problems.len() - 1
-            }
-        });
+        open = Some(log.add(level, source, message, &loading));
     }
     log
 }
@@ -96,6 +123,7 @@ fn meaning(problem: &Problem) -> Option<&'static str> {
     let text = format!("{}\n{}", problem.message, problem.trace.join("\n"));
     let has = |part: &str| text.contains(part);
     Some(match () {
+        _ if problem.can_hang() => "This stopped a part of the game that runs in the background, so the game can hang on a black or loading screen. A mod was made for another version of Valheim. Update it or turn it off.",
         _ if has("missing dependencies") => "This mod did not load because a mod it needs is missing, turned off or too old.",
         _ if has("incompatible with") => "This mod refuses to load together with the named one. Turn one of them off.",
         _ if has("newer version exists") => "The same mod is installed twice. Remove the older copy.",
@@ -107,6 +135,57 @@ fn meaning(problem: &Problem) -> Option<&'static str> {
         _ if has("DirectoryNotFoundException") || has("Operation not permitted") || has("UnauthorizedAccessException") => "A mod could not read or write a file or folder.",
         _ => return None,
     })
+}
+
+/// Mods whose DLLs hold all of these names. Patches run under the game's own names, so a stack
+/// trace doesn't tell whose they are.
+fn holding(wanted: &[Vec<String>], mods: &[InstalledMod], bepinex: &Path) -> Vec<Vec<String>> {
+    use regex::bytes::Regex;
+    fn dlls(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            match entry.file_type() {
+                Ok(t) if t.is_dir() => dlls(&path, found),
+                Ok(t) if t.is_file() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("dll")) => found.push(path),
+                _ => {}
+            }
+        }
+    }
+    let wanted: Vec<Vec<Regex>> = wanted.iter().map(|words| words.iter().filter_map(|w| Regex::new(&regex::escape(w)).ok()).collect()).collect();
+    let mut holders = vec![vec![]; wanted.len()];
+    for m in mods.iter().filter(|m| m.enabled) {
+        let mut files = Vec::new();
+        dlls(&bepinex.join("plugins").join(&m.full_name), &mut files);
+        for file in files {
+            let Ok(bytes) = std::fs::read(&file) else { continue };
+            for (words, holders) in wanted.iter().zip(&mut holders) {
+                if !words.is_empty() && !holders.contains(&m.full_name) && words.iter().all(|w| w.is_match(&bytes)) {
+                    holders.push(m.full_name.clone());
+                }
+            }
+        }
+    }
+    holders
+}
+
+/// The log of the last start. The game's own log also has the errors that happen while playing;
+/// BepInEx leaves those out of its file unless someone changed its settings.
+fn last_log(root: &Path) -> Option<std::path::PathBuf> {
+    let loader = root.join("BepInEx/LogOutput.log");
+    let game = dirs::home_dir()?.join("Library/Logs/IronGate/Valheim/Player.log");
+    let written = |path: &Path| std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    // A later start without mods, or one with another log file, says nothing about these mods.
+    let same_start = match (written(&loader), written(&game)) {
+        (Some(loader), Some(game)) => game + std::time::Duration::from_secs(120) >= loader,
+        (None, _) => return None,
+        _ => false,
+    };
+    let with_mods = || {
+        let mut head = Vec::new();
+        std::fs::File::open(&game).and_then(|f| f.take(1024 * 1024).read_to_end(&mut head)).is_ok()
+            && String::from_utf8_lossy(&head).contains("BepInEx] Chainloader started")
+    };
+    Some(if same_start && with_mods() { game } else { loader })
 }
 
 /// Names a mod's log lines and stack traces may use: its package, folder and DLLs.
@@ -158,15 +237,15 @@ fn without_names(text: &str) -> String {
 
 pub fn show(context: &Context, warnings: bool) -> Result<Reply, Failure> {
     let game = context.game()?;
-    let path = game.root.join("BepInEx/LogOutput.log");
-    if !path.is_file() {
+    let Some(path) = last_log(&game.root) else {
         return Err(Failure::new("no_log", "There is no log yet. Valheim has not run with mods since BepInEx was installed.")
             .next(context.command("play")));
-    }
+    };
     let metadata = std::fs::metadata(&path)?;
     let mut bytes = Vec::new();
     std::fs::File::open(&path)?.take(MAX_LOG).read_to_end(&mut bytes)?;
-    let log = parse(&String::from_utf8_lossy(&bytes), warnings);
+    let mut log = parse(&String::from_utf8_lossy(&bytes), warnings);
+    log.problems.sort_by_key(|p| !p.can_hang());
     let written = metadata.modified().ok().map(chrono::DateTime::<chrono::Local>::from);
     let target = context.target_named(context.active().as_deref()).ok();
     let mods = target.as_ref().map(|t| names(&t.profile.mods, &t.bepinex())).unwrap_or_default();
@@ -181,12 +260,21 @@ pub fn show(context: &Context, warnings: bool) -> Result<Reply, Failure> {
     if total == 0 {
         text += "\nNo errors.";
     }
+    let mut found: Vec<_> = log.problems.iter().take(MAX_SHOWN).map(|p| suspects(p, &mods)).collect();
+    let gone: Vec<_> = log.problems.iter().zip(&found).map(|(p, found)| if found.is_empty() { p.gone() } else { vec![] }).collect();
+    if let Some(target) = target.as_ref().filter(|_| gone.iter().any(|words| !words.is_empty())) {
+        for (found, holders) in found.iter_mut().zip(holding(&gone, &target.profile.mods, &target.bepinex())) {
+            if (1..=5).contains(&holders.len()) {
+                *found = holders;
+            }
+        }
+    }
     let mut list = Vec::new();
     let mut by_mod: BTreeMap<String, usize> = BTreeMap::new();
-    for problem in log.problems.iter().take(MAX_SHOWN) {
-        let suspects = suspects(problem, &mods);
+    for (problem, suspects) in log.problems.iter().zip(found) {
         for m in &suspects {
-            *by_mod.entry(m.clone()).or_default() += problem.times;
+            // What can hang the game comes before what is only written often.
+            *by_mod.entry(m.clone()).or_default() += if problem.can_hang() { 1_000_000 } else { problem.times };
         }
         let message = without_names(&one_line(&problem.message, 400));
         let trace: Vec<_> = problem.trace.iter().take(6).map(|l| without_names(&one_line(l, 200))).collect();
@@ -204,7 +292,7 @@ pub fn show(context: &Context, warnings: bool) -> Result<Reply, Failure> {
         }
         list.push(json!({
             "level": problem.level, "from": problem.source, "message": message, "times": problem.times, "trace": trace,
-            "may_come_from": suspects, "while_loading": problem.while_loading, "meaning": meaning(problem),
+            "may_come_from": suspects, "while_loading": problem.while_loading, "can_hang_the_game": problem.can_hang(), "meaning": meaning(problem),
         }));
     }
     let mut reply = Reply::new(json!({
@@ -259,6 +347,42 @@ mod tests {
         assert_eq!(suspects(&log.problems[2], &installed()), ["Team-BetterBoats"], "from the stack trace");
         assert!(log.problems.iter().all(|p| meaning(p).is_some()));
         assert_eq!(parse(LOG, true).problems.len(), 4);
+    }
+    /// Shortened from a real start that hung on a black screen.
+    const GAME_LOG: &str = "[Message:   BepInEx] Chainloader started\n\
+        [Info   :   BepInEx] Loading [Spawn That 1.2.18] (asharppen.valheim.spawn_that)\n\
+        MissingMethodException: Method not found: void .ConsoleCommand..ctor(string,string,Terminal/ConsoleEvent,bool)\n\
+        \x20 at SpawnThat.Startup.RegisterCommands () [0x00000] in <1fe9>:0 \n\
+        UnityEngine.GameObject:AddComponent(Type)\n\
+        \n\
+        Desired shader compiler platform 14 is not available in shader blob\n\
+        [Message:   BepInEx] Chainloader startup complete\n\
+        12/31/2026 20:33:41: Builder started\n\
+        MissingFieldException: Field not found: Heightmap/Biome[] .HMBuildData.m_cornerBiomes Due to: Could not find field in class\n\
+        \x20 at (wrapper dynamic-method) HeightmapBuilder.DMD<HeightmapBuilder::Build>(HeightmapBuilder,HeightmapBuilder/HMBuildData)\n\
+        \x20 at HeightmapBuilder.BuildThread () [0x00078] in <7376>:0 \n\
+        \x20 at System.Threading.ThreadHelper.ThreadStart () [0x00008] in <a5b0>:0 \n\
+        UnityEngine.DebugLogHandler:LogException(Exception, Object)\n\
+        \n\
+        MissingMethodException: Method not found: void .ConsoleCommand..ctor(string,string,Terminal/ConsoleEvent,bool)\n";
+    #[test]
+    fn finds_the_mod_that_hangs_the_game() {
+        let log = parse(GAME_LOG, false);
+        assert_eq!(log.problems.iter().map(|p| p.times).collect::<Vec<_>>(), [2, 1, 1]);
+        assert_eq!(log.problems[0].gone(), ["ConsoleCommand"]);
+        let hang = &log.problems[2];
+        assert!(hang.can_hang() && !log.problems[0].can_hang());
+        assert!(meaning(hang).unwrap().contains("hang"));
+        assert_eq!(hang.gone(), ["HMBuildData", "m_cornerBiomes", "HeightmapBuilder"]);
+
+        let dir = tempfile::tempdir().unwrap();
+        let mods: Vec<InstalledMod> = [("Team-Ice", "HeightmapBuilder\0HMBuildData\0m_cornerBiomes\0"), ("Team-Spawns", "m_cornerBiomes\0")].iter().map(|(name, text)| {
+            let folder = dir.path().join("plugins").join(name);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("x.dll"), text).unwrap();
+            serde_json::from_value(json!({"full_name": name, "author": "Team", "name": "x", "version": "1.0.0", "description": "", "enabled": true, "dependencies": [], "installed_at": ""})).unwrap()
+        }).collect();
+        assert_eq!(holding(&[hang.gone(), vec![]], &mods, dir.path()), [vec!["Team-Ice".to_string()], vec![]]);
     }
     #[test]
     fn personal_names_stay_out() {

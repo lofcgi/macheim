@@ -79,10 +79,19 @@ pub(crate) fn available_updates(
         .collect()
 }
 
+#[derive(serde::Serialize)]
+pub struct UpdateCheck {
+    updates: Vec<ModUpdate>,
+    /// Mods whose authors go on in the other catalog.
+    moved: Vec<crate::services::catalog_selection::Moved>,
+    /// Mods that no author looks after any more.
+    unsupported: Vec<String>,
+}
+
 #[tauri::command]
 pub async fn check_mod_updates(
     state: tauri::State<'_, Mutex<AppState>>,
-) -> AppResult<Vec<ModUpdate>> {
+) -> AppResult<UpdateCheck> {
     let _operation = crate::lock_operation(&state)?;
     let name = state
         .lock()
@@ -93,11 +102,12 @@ pub async fn check_mod_updates(
     let all_packages = thunderstore_client::fetch_all_catalogs(true).await?;
     let packages = crate::services::catalog_selection::select_catalog(&all_packages, &profile.mods, None);
     let updates = available_updates(&profile.mods, &packages);
+    let (moved, unsupported) = crate::services::catalog_selection::abandoned(&profile.mods, &all_packages);
     state
         .lock()
         .map_err(|e| AppError::Mod(e.to_string()))?
         .thunderstore_cache = Some(all_packages);
-    Ok(updates)
+    Ok(UpdateCheck { updates, moved, unsupported })
 }
 
 /// Stage the complete profile before replacing any live files. Never delete an
@@ -109,22 +119,25 @@ pub async fn change_mod_version(
     source: Option<crate::models::profile::CatalogSource>,
     state: tauri::State<'_, Mutex<AppState>>,
 ) -> AppResult<Vec<InstalledMod>> {
-    change_versions(vec![(full_name, version)], None, source, state).await
+    change_versions(vec![(full_name, version)], None, source, false, state).await
 }
 
 #[tauri::command]
 pub async fn update_mods(
     targets: Vec<(String, String)>,
     profile_name: String,
+    // Set when the user agreed to get these mods from the other catalog from now on.
+    move_to: Option<crate::models::profile::CatalogSource>,
     state: tauri::State<'_, Mutex<AppState>>,
 ) -> AppResult<Vec<InstalledMod>> {
-    change_versions(targets, Some(profile_name), None, state).await
+    change_versions(targets, Some(profile_name), move_to, move_to.is_some(), state).await
 }
 
 async fn change_versions(
     targets: Vec<(String, String)>,
     expected_profile: Option<String>,
     source: Option<crate::models::profile::CatalogSource>,
+    change_source: bool,
     state: tauri::State<'_, Mutex<AppState>>,
 ) -> AppResult<Vec<InstalledMod>> {
     let _operation = crate::lock_operation(&state)?;
@@ -154,14 +167,19 @@ async fn change_versions(
         ));
     }
     let profile = profile_manager::load_profile(&name)?;
+    let mut planned = profile.clone();
+    if let (true, Some(source)) = (change_source, source) {
+        let names: Vec<_> = targets.iter().map(|(id, _)| id.as_str()).collect();
+        planned.mods = crate::services::catalog_selection::with_source(&profile.mods, &names, source);
+    }
     for (id, version) in &targets {
-        crate::services::catalog_selection::validate_target_source(&profile.mods, id, source)?;
+        crate::services::catalog_selection::validate_target_source(&planned.mods, id, source)?;
         // Only dependencies may fall back to the other catalog, not the mod that was asked for.
         if source.is_some_and(|source| !packages.iter().any(|p| p.full_name == *id && p.source == source && p.versions.iter().any(|v| v.version_number == *version))) {
             return Err(AppError::Mod(format!("{id} is unavailable from the selected source. Refresh the catalog.")));
         }
     }
-    let (packages, plan) = plan_versions(&profile, &packages, &targets, source)?;
+    let (packages, plan) = plan_versions(&planned, &packages, &targets, source)?;
     let profile = apply_plan(
         &profile,
         &root,

@@ -12,7 +12,7 @@ use crate::commands::updates::{apply_plan, available_updates, plan_versions};
 use crate::models::profile::CatalogSource;
 use crate::models::thunderstore::ParsedDependency;
 use crate::models::{InstalledMod, ThunderstorePackage};
-use crate::services::catalog_selection::select_catalog;
+use crate::services::catalog_selection::{abandoned, select_catalog, with_source};
 use crate::services::dependency_resolver::ResolvedDependency;
 use crate::services::local_mod::{self, LocalMod};
 use crate::services::{mod_installer, profile_manager};
@@ -81,25 +81,33 @@ pub async fn install(context: &Context, names: &[String], source: Option<Catalog
     change(context, target, &catalogs, wanted, files, again, vec![]).await
 }
 
-pub async fn update(context: &Context, names: &[String]) -> Result<Reply, Failure> {
+pub async fn update(context: &Context, names: &[String], moved: bool) -> Result<Reply, Failure> {
     let catalogs = context.catalogs().await?;
     let _lock = context.lock()?;
     let target = context.target()?;
-    let mods = &target.profile.mods;
+    let mut chosen = Vec::new();
+    for name in names {
+        let m = find_installed(&target.profile.mods, name)?;
+        if m.keep_version {
+            return Err(Failure::new("version_kept", format!("{} is kept at {}.", m.full_name, m.version))
+                .next(context.command_here(&format!("keep {} --off --yes", m.full_name))));
+        }
+        chosen.push(m.full_name.clone());
+    }
+    let meant = |name: &String| chosen.is_empty() || chosen.contains(name);
+    let (mut moves, mut unsupported) = abandoned(&target.profile.mods, &catalogs);
+    moves.retain(|m| meant(&m.full_name));
+    unsupported.retain(meant);
+    let mut mods = target.profile.mods.clone();
+    if moved {
+        for m in &moves {
+            mods = with_source(&mods, &[&m.full_name], m.source);
+        }
+    }
+    let mods = &mods;
     let packages = select_catalog(&catalogs, mods, None);
     let mut updates = available_updates(mods, &packages);
-    if !names.is_empty() {
-        let mut chosen = Vec::new();
-        for name in names {
-            let m = find_installed(mods, name)?;
-            if m.keep_version {
-                return Err(Failure::new("version_kept", format!("{} is kept at {}.", m.full_name, m.version))
-                    .next(context.command_here(&format!("keep {} --off --yes", m.full_name))));
-            }
-            chosen.push(m.full_name.clone());
-        }
-        updates.retain(|u| chosen.contains(&u.full_name));
-    }
+    updates.retain(|u| meant(&u.full_name));
     let kept: Vec<_> = mods.iter().filter(|m| m.keep_version && names.is_empty()).cloned()
         .map(|m| InstalledMod { keep_version: false, ..m }).collect();
     let mut warnings: Vec<String> = available_updates(&kept, &packages).iter()
@@ -117,12 +125,29 @@ pub async fn update(context: &Context, names: &[String]) -> Result<Reply, Failur
             }
         });
     }
-    let wanted = updates.iter().map(|u| Wanted {
+    let mut wanted: Vec<_> = updates.iter().map(|u| Wanted {
         full_name: u.full_name.clone(),
         version: u.latest_version.clone(),
         source: mods.iter().find(|m| m.full_name == u.full_name).and_then(|m| m.source).unwrap_or_default(),
     }).collect();
-    change(context, target, &catalogs, wanted, vec![], context.same_with_yes(), warnings).await
+    if !unsupported.is_empty() {
+        warnings.push(format!("Their authors no longer support these, and they can stop the game from starting after a Valheim update: {}.", unsupported.join(", ")));
+    }
+    if moved {
+        // The same version in the other catalog still brings the next updates.
+        let same = moves.iter().filter(|m| m.current_version == m.latest_version);
+        wanted.extend(same.map(|m| Wanted { full_name: m.full_name.clone(), version: m.latest_version.clone(), source: m.source }));
+        return change(context, target, &catalogs, wanted, vec![], context.same_with_yes(), warnings).await;
+    }
+    let Some(first) = moves.first() else {
+        return change(context, target, &catalogs, wanted, vec![], context.same_with_yes(), warnings).await;
+    };
+    let list: Vec<_> = moves.iter().map(|m| format!("{} {}", m.full_name, m.latest_version)).collect();
+    warnings.push(format!("{} no longer updated here. The authors go on at {}: {}.", if moves.len() == 1 { "1 mod is".into() } else { format!("{} mods are", moves.len()) },
+        source_name(first.source), list.join(", ")));
+    let get = context.command_here(&format!("update {} --moved", names.join(" ")).replace("  ", " "));
+    let where_to = format!("{get}  (gets these from {} from now on; settings stay)", source_name(first.source));
+    Ok(change(context, target, &catalogs, wanted, vec![], context.same_with_yes(), warnings).await?.next(where_to))
 }
 
 /// Show or make one change of versions, with the dependencies it needs.
@@ -139,7 +164,7 @@ async fn change(
     if target.live && !context.game()?.loader.installed {
         return Err(Failure::new("setup_needed", "BepInEx is not installed, so mods would not load.").next(context.command("setup --yes")));
     }
-    wanted.retain(|w| !target.profile.mods.iter().any(|m| m.full_name == w.full_name && m.version == w.version && !files_missing(m, &bepinex)));
+    wanted.retain(|w| !target.profile.mods.iter().any(|m| m.full_name == w.full_name && m.version == w.version && m.source == Some(w.source) && !files_missing(m, &bepinex)));
     if wanted.is_empty() && files.is_empty() {
         return Ok(Reply::new(json!({"applied": false, "profile": target.profile.name, "changes": []}), "Nothing to change: the profile already has these versions.").warn(warnings));
     }
@@ -147,6 +172,9 @@ async fn change(
     let catalogs: Vec<_> = catalogs.iter().filter(|p| !wanted.iter().any(|w| w.full_name == p.full_name && w.source != p.source)).cloned().collect();
     let preferred = wanted.first().map_or(CatalogSource::Thunderstore, |w| w.source);
     let mut profile = target.profile.clone();
+    for w in &wanted {
+        profile.mods = with_source(&profile.mods, &[&w.full_name], w.source);
+    }
     for file in &files {
         profile.mods.retain(|m| m.full_name != file.full_name);
         profile.mods.push(file.as_installed());
