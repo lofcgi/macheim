@@ -6,6 +6,8 @@ There was no 1.5.0. Its changes are part of this release.
 
 - **New look**, the same as on the website, and a new icon: a goat that carries your packs. Mods are rows now, so about 20 fit in the window instead of 4. All side panels work with the keyboard and close with Escape.
 - **Play Modded starts the game without Rosetta** on Apple Silicon. Up to 1.4.4 it used Rosetta. On an M4 Pro with 28 mods, starting the game took 36% less time than with Rosetta, and the frame rate was 19 to 51% higher. The smaller button, **Play Modded (Rosetta)**, is for mods with Intel-only code. The game starts without Rosetta even with such a mod, but the mod fails without a message, so Macheim names these mods above that button. With a BepInExPack older than 5.4.2360 or a game without an Apple Silicon version, Play Modded goes through Rosetta as before. `macheim-cli play` decides the same way, and `--rosetta` forces Rosetta.
+- **Signed and notarized** (#3). The app, the update archive and the DMG are signed with a Developer ID certificate, notarized by Apple and carry the ticket, so macOS can check them offline too. The release workflow stops before uploading when a secret is missing or a check fails.
+  - The app has a new signature, so macOS sees it as a new app: **Full Disk Access** has to be turned off and on again once.
 - **Share a profile** (#36, tavurth). **Profiles → Share** saves a `.r2z` file with the mod list, the exact versions, which mods are off or kept, each mod's catalog and the settings files the user ticks. It can also make a **code**, which uploads the same things to Thunderstore after a warning. **Profiles → Import** reads files and codes from Macheim, r2modman, Thunderstore Mod Manager and Gale, shows the list first and makes a new profile.
   - Mods are never in the file. Import downloads the exact versions of the list and changes nothing else: not the active profile, and not the game folder.
   - Mods that neither catalog offers, and mods installed by hand, are named.
@@ -45,6 +47,7 @@ With the live catalogs and separate home folders:
 
 - **Install plans** for all 15,848 Thunderstore and 3,189 Hexium packages: none is refused any more. 994 ask to go on without a mod that nobody offers for Valheim.
 - **A 94-mod pack** (1.9 GB) that was reported as not installable was installed in 3:37.
+- **A pack in a profile with older mods**: in the built app, a pack that needed newer versions of 16 of the 76 installed mods named them, changed nothing when cancelled, and was installed in 77 seconds (764 MB) when confirmed.
 - **A real profile** with 47 catalog mods, one mod installed by hand and 781 settings files was shared and imported. All versions, every mod file and the 656 shared settings files were identical, and the original was unchanged.
 - **The app and the tool at the same time**: 2,040 changes by the app and 182 by the tool on the same profiles in 25 seconds, and nothing was lost or mixed up.
 - **A blocked server**, imitated with a proxy that refused, cut, garbled or delayed the answers: a clear message within 15 seconds and no change to the profile. After choosing another server, the list and a mod were downloaded.
@@ -70,9 +73,9 @@ In the game (macOS 26, M4 Pro, a copy of the Steam game, separate saves):
 - r2modman and Gale were not run as complete apps. r2modman doesn't know Hexium, so it can't download mods that are only there, and it can't write down versions such as `1.0.0-beta.1`.
 - A real security program was not tested, and neither was a block page that replaces a file on an encrypted connection.
 - A real Mac App Store copy of Valheim and an Intel Mac were not tested.
+- Joining a server that checks the mods of its players was not tested.
 - Both catalogs must load. If Thunderstore or Hexium is down, nothing new can be installed.
 - Macheim can't repair mods: some objects stay pink, and mods that nobody updates can hang the game.
-- The app is ad-hoc signed, not Apple-notarized.
 
 ## Updating
 

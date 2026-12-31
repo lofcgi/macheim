@@ -76,10 +76,13 @@ jobs:
             ### What's new in 1.6.0
             - **New look and icon.** You see about 20 mods at once instead of 4.
             - **Faster on Apple Silicon.** **Play Modded** starts the game without Rosetta now. On an M4 Pro with 28 mods, the game started in about a third less time and the frame rate was 19 to 51% higher. If a mod only has code for Intel, Macheim names it. Use the smaller button, **Play Modded (Rosetta)**, for it. If your BepInEx is older than 5.4.2360, click **Settings → Update BepInEx** first.
+            - **Signed and notarized by Apple.** macOS no longer says that Macheim is damaged or blocked (#3).
             - **Share your mods with a friend** (#36, thanks tavurth). **Profiles → Share** saves your mods, their exact versions and the settings you pick as a file or a code. **Import** also opens the ones from r2modman and Gale.
             - **Keep a mod at its version** (#22), so updates leave it alone, for example to match your server.
             - **Install a mod from a file**, for example from Nexus Mods.
             - **Packs that failed before now install.** If a mod is gone from both sites, Macheim names it and asks whether to go on without it.
+            - **Packs install next to older mods.** If a pack needs newer versions of mods you have, Macheim lists them and asks to update them too.
+            - **Slow downloads** go on over a new connection when Thunderstore sends a file at a crawl.
             - **Fixed: Macheim didn't open** after some mods, such as those in Midgard, had run in the game.
             - **Packs bring their settings.** Macheim put some of them in the wrong place. To get them, remove the pack and install it again. Your own settings are never overwritten.
             - **Check updates finds mods that moved to Hexium** and moves them over if you agree.
@@ -91,23 +94,13 @@ jobs:
             - Settings can hold passwords, so look through the list before you share. Anyone who has a code can read what is in it.
             - Mods are programs. Install files and import profiles only from people you trust.
             - Some modded items stay pink on a Mac. **Mac Compatibility** offers a mod that fixes most of them.
-            - If Macheim can't open the App Store version's data after an update, open **System Settings → Privacy & Security → Full Disk Access** and turn Macheim off and on again.
+            - If you gave Macheim **Full Disk Access** for the App Store version, turn it off and on again once after this update (**System Settings → Privacy & Security**). The app has a new signature, so macOS sees it as a new app.
             - What was tested and what wasn't: [RELEASE-1.6.0.md](https://github.com/lofcgi/macheim/blob/${{ github.ref_name }}/RELEASE-1.6.0.md)
 
             ### Installation
             1. Download the `.dmg` file for your Mac
             2. Open and drag **Macheim** to Applications
-            3. Open **System Settings → Privacy & Security** and click **Open Anyway** if macOS blocks the app
-
-            This release is ad-hoc signed, but not Apple-notarized. If macOS reports that
-            Macheim is damaged and does not offer **Open Anyway**, run:
-
-            ```sh
-            xattr -cr /Applications/Macheim.app
-            ```
-
-            Then open Macheim normally. Only use this command after confirming that you
-            downloaded the app from this repository's Releases page.
+            3. Open Macheim. macOS asks once whether you want to open an app from the internet
 
             **Apple Silicon (M1/M2/M3/M4):** Download `aarch64.dmg`
             **Intel Mac:** Download the DMG ending in `_x64.dmg`
