@@ -211,9 +211,10 @@ async fn change_versions(
         ));
     }
     let profile = profile_manager::load_profile(&name)?;
-    for (id, _) in &targets {
+    for (id, version) in &targets {
         crate::services::catalog_selection::validate_target_source(&profile.mods, id, source)?;
-        if source.is_some_and(|source| !packages.iter().any(|p| p.full_name == *id && p.source == source)) {
+        // Only dependencies may fall back to the other catalog, not the mod that was asked for.
+        if source.is_some_and(|source| !packages.iter().any(|p| p.full_name == *id && p.source == source && p.versions.iter().any(|v| v.version_number == *version))) {
             return Err(AppError::Mod(format!("{id} is unavailable from the selected source. Refresh the catalog.")));
         }
     }
