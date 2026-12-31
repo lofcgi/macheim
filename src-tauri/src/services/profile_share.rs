@@ -120,7 +120,7 @@ struct ListMod {
     source: Option<String>,
     #[serde(default)]
     keep_version: bool,
-    /// Written by Macheim 1.5.0 for versions such as `0.1.34-alpha.1`. Gale has `pre` for them.
+    /// Written by Macheim for versions such as `1.0.0-beta.1+2`. Gale has `pre` for the beta part.
     #[serde(default)]
     full_version: Option<String>,
 }
