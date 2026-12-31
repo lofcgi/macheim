@@ -69,6 +69,7 @@ impl Mac {
             package("thunderstore", "Team", "Offline", &[("1.0.0", &["Team-Library-1.0.0"])]),
             package("thunderstore", "Other", "Boats", &[("9.0.0", &[])]),
             package("thunderstore", "Team", "Both", &[("1.0.0", &[])]),
+            package("thunderstore", "Team", "OldPack", &[("1.0.0", &["Team-Library-1.2.0", "sinai-dev-UnityExplorer-4.8.2", "BepInEx-BepInExPack-5.4.2100"])]),
             deprecated(package("thunderstore", "Team", "Moved", &[("1.0.0", &["Team-Library-1.0.0"])])),
             deprecated(package("thunderstore", "Team", "Gone", &[("1.0.0", &[])])),
         ]);
@@ -236,6 +237,21 @@ fn needed_mods_are_not_pulled_out_from_under_others() {
 }
 
 #[test]
+fn a_pack_with_withdrawn_mods_installs_after_asking() {
+    let mac = Mac::new();
+    let error = mac.fails("install Team-OldPack --yes", "missing_dependencies");
+    assert!(error["message"].as_str().unwrap().contains("sinai-dev-UnityExplorer 4.8.2"), "{error}");
+    let next = error["next"][0].as_str().unwrap();
+    assert!(next.starts_with("macheim-cli install Team-OldPack@1.0.0 --without-missing"), "{next}");
+    let done = mac.ok("install Team-OldPack --without-missing --yes");
+    assert!(done["warnings"].to_string().contains("Team-Library 1.2.0 is no longer offered. This uses Team-Library 1.5.0"), "{done}");
+    assert_eq!(mac.mods("Default").iter().map(|m| (m.0.as_str(), m.1.as_str())).collect::<Vec<_>>(), [("Team-Library", "1.5.0"), ("Team-OldPack", "1.0.0")]);
+    // The missing mod doesn't stand in the way of the next change.
+    mac.ok("install Team-Both --yes");
+    mac.ok("update --yes");
+}
+
+#[test]
 fn a_lost_connection_changes_nothing() {
     let mac = Mac::new();
     mac.ok("install Team-Library@1.0.0 --yes");
@@ -254,6 +270,78 @@ fn many_changes_in_a_second_keep_their_copies() {
     assert_eq!(mac.ok("undo --list")["changes"].as_array().unwrap().len(), 10);
     mac.ok("undo --yes");
     assert!(!mac.mods("Default")[0].2, "the newest change was taken back");
+}
+
+/// Versions before 1.1.0 deleted mods that were installed by hand (#1).
+#[test]
+fn mods_installed_by_hand_survive_everything() {
+    use macheim_lib::services::profile_manager;
+    const BY_HAND: [(&str, &str); 9] = [
+        ("plugins/Loose.dll", "MZ loose"),
+        ("plugins/Loose.json", "data next to a loose mod"),
+        ("plugins/Folder/Folder.dll", "MZ in a folder"),
+        ("plugins/Folder/Assets/deep/texture.png", "picture"),
+        ("plugins/Nexus Mod 1.2/Nexus.dll", "MZ with spaces"),
+        ("plugins_disabled/Off/Off.dll", "MZ turned off"),
+        ("patchers/Loose.Patcher.dll", "MZ patcher"),
+        ("patchers/Deep/Deep.Patcher.dll", "MZ patcher in a folder"),
+        ("config/by.hand.cfg", "[General]\nKey = mine"),
+    ];
+    let mac = Mac::new();
+    // As it was before Macheim came: no active profile and no data of Macheim.
+    std::fs::remove_file(mac.game().join(".macheim-active-profile")).unwrap();
+    std::fs::remove_dir_all(mac.data().join("profiles")).unwrap();
+    for (path, text) in BY_HAND {
+        let path = mac.game().join("BepInEx").join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let kept = |place: &str, after: &str| {
+        let files = mac.everything();
+        for (path, text) in BY_HAND {
+            assert_eq!(files.get(&format!("{place}BepInEx/{path}")).map(String::as_str), Some(text), "{path} after {after}");
+        }
+    };
+    // What the app does at its first start, twice.
+    for _ in 0..2 {
+        profile_manager::ensure_default_profile().unwrap();
+        assert_eq!(profile_manager::initialize_game_profile(&mac.game()).unwrap(), "Default");
+        kept("game/", "the first start");
+        kept("profiles/Default/", "the first start");
+    }
+    let shared = mac.home().join("shared.r2z");
+    for line in [
+        "install Team-Boats@1.0.0 --yes", "update --yes", "disable Team-Boats --yes", "enable Team-Boats --yes",
+        "undo --yes", "remove Team-Boats --yes", "install Team-Boats --yes",
+        &format!("profile export {} --yes", shared.display()), &format!("profile import {} --name Friends --yes", shared.display()),
+        "profile create Copy --copy-from Default --yes",
+    ] {
+        mac.ok(line);
+        kept("game/", line);
+    }
+    kept("profiles/Copy/", "copying the profile");
+    for other in ["Friends", "Copy"] {
+        // Added while no Macheim looked.
+        let late = format!("BepInEx/plugins/Late{other}.dll");
+        std::fs::write(mac.game().join(&late), "MZ late").unwrap();
+        mac.ok(&format!("profile switch {other} --yes"));
+        assert!(!mac.everything().contains_key(&format!("game/{late}")), "mods of one profile must not reach another");
+        kept("profiles/Default/", "switching away");
+        assert_eq!(mac.everything().contains_key("game/BepInEx/plugins/Loose.dll"), other == "Copy");
+        mac.ok("install Team-Both --source hexium --yes");
+        mac.ok("profile switch Default --yes");
+        kept("game/", "switching back");
+        assert_eq!(mac.everything()[&format!("game/{late}")], "MZ late");
+        mac.ok(&format!("profile delete {other} --yes"));
+        kept("game/", "deleting another profile");
+    }
+    profile_manager::initialize_game_profile(&mac.game()).unwrap();
+    kept("game/", "the next start");
+    // Only the user's own command takes one away, and it can be taken back.
+    mac.ok("remove Folder --yes");
+    assert!(!mac.everything().contains_key("game/BepInEx/plugins/Folder/Folder.dll"));
+    mac.ok("undo --yes");
+    kept("game/", "undoing the removal");
 }
 
 #[test]

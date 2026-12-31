@@ -34,7 +34,7 @@ export default function DownloadSettings() {
         </label>
         {error && <p role="alert" className="problem">{error}</p>}
         {saved && <p role="status">Download preference saved.</p>}
-        <p className="small">If a download host is blocked, you can explicitly choose another Thunderstore CDN and retry. This does not disable security software or silently fall back to another host. Hexium URLs and catalogs are unchanged. Applies to new downloads.</p>
+        <p className="small">If a download host is blocked, you can explicitly choose another Thunderstore CDN and retry. This does not disable security software or silently fall back to another host. The mod list from Thunderstore comes from the same server. Hexium has only one. Applies to new downloads.</p>
       </div>
     </section>
   );

@@ -6,6 +6,8 @@ use tracing::{debug, info};
 
 use crate::error::{AppError, AppResult};
 use crate::models::thunderstore::{PackageListing, ThunderstorePackage};
+use super::download_settings::DownloadCdn;
+use reqwest::redirect::Policy;
 
 const THUNDERSTORE_INDEX_URL: &str =
     "https://thunderstore.io/c/valheim/api/v1/package-listing-index/";
@@ -165,11 +167,12 @@ async fn fetch_catalog_data(
     Ok(packages)
 }
 
-fn http_client() -> AppResult<reqwest::Client> {
+fn http_client(redirect: Policy) -> AppResult<reqwest::Client> {
     reqwest::Client::builder()
         .user_agent(concat!("Macheim/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(std::time::Duration::from_secs(15))
         .timeout(std::time::Duration::from_secs(60))
+        .redirect(redirect)
         .build()
         .map_err(|e| AppError::Network(e.to_string()))
 }
@@ -199,27 +202,77 @@ fn decode_json<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> AppResult<T> {
     })
 }
 
+/// Get a file and follow redirects here, so that the Thunderstore server chosen in Settings also
+/// applies to them. The client must not follow redirects by itself.
+async fn get(client: &reqwest::Client, url: &str, cdn: DownloadCdn) -> AppResult<reqwest::Response> {
+    let mut url = reqwest::Url::parse(url).map_err(|e| AppError::Network(e.to_string()))?;
+    for _ in 0..10 {
+        url = super::download_settings::rewrite(&url, cdn)?;
+        if url.scheme() != "https" {
+            return Err(AppError::Network("Refusing a download without HTTPS.".into()));
+        }
+        let host = url.host_str().unwrap_or("the server").to_owned();
+        let response = client.get(url.clone()).send().await
+            .map_err(|e| blocked(&host, &format!("did not answer: {}", reason(&e))))?;
+        if response.status().is_success() {
+            return Ok(response);
+        }
+        if !response.status().is_redirection() {
+            return Err(blocked(&host, &format!("answered {}", response.status())));
+        }
+        let location = response.headers().get(reqwest::header::LOCATION).and_then(|l| l.to_str().ok())
+            .ok_or_else(|| AppError::Network(format!("{host} sent a redirect without an address.")))?;
+        url = url.join(location).map_err(|e| AppError::Network(e.to_string()))?;
+    }
+    Err(AppError::Network("Too many redirects.".into()))
+}
+
+/// The innermost cause, such as "connection refused", instead of "error sending request".
+fn reason(error: &reqwest::Error) -> String {
+    let mut cause: &dyn std::error::Error = error;
+    while let Some(next) = cause.source() {
+        cause = next;
+    }
+    if error.is_timeout() { "it took too long".into() } else { cause.to_string() }
+}
+
+/// Security programs and network filters often block one of Thunderstore's servers. Another one is
+/// never used without the user's choice.
+fn blocked(host: &str, what: &str) -> AppError {
+    let help = if host.ends_with(".thunderstore.io") {
+        "If only this server is blocked, for example by a security program, choose another Thunderstore server in Settings and try again."
+    } else {
+        "Check the connection and try again."
+    };
+    AppError::Network(format!("{host} {what}. {help} Do not turn off your security software."))
+}
+
+/// Filters and Wi-Fi login pages answer with a web page of their own.
+fn replaced(host: &str) -> AppError {
+    blocked(host, "sent something else than the file. A security program, a network filter or a Wi-Fi login page may have replaced it")
+}
+
 async fn get_json<T: serde::de::DeserializeOwned>(
     client: &reqwest::Client,
     url: &str,
+    cdn: DownloadCdn,
 ) -> AppResult<T> {
-    let response = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|e| AppError::Network(format!("Could not contact package server: {e}")))?
-        .error_for_status()
-        .map_err(|e| AppError::Network(format!("Package server rejected request: {e}")))?;
+    let response = get(client, url, cdn).await?;
+    let host = response.url().host_str().unwrap_or("The server").to_owned();
     let bytes = response.bytes().await.map_err(|e| {
-        AppError::Network(format!("Catalog download interrupted: {e}. Please retry."))
+        AppError::Network(format!("Catalog download interrupted: {}. Please retry.", reason(&e)))
     })?;
+    if bytes.trim_ascii_start().starts_with(b"<") {
+        return Err(replaced(&host));
+    }
     decode_json(&bytes)
 }
 
 async fn fetch_index(index: &str) -> AppResult<Vec<ThunderstorePackage>> {
     use futures_util::{stream, StreamExt, TryStreamExt};
-    let client = http_client()?;
-    let urls: Vec<String> = get_json(&client, index).await?;
+    let client = http_client(Policy::none())?;
+    let cdn = super::download_settings::load()?;
+    let urls: Vec<String> = get_json(&client, index, cdn).await?;
     if urls.is_empty() || urls.len() > 256 {
         return Err(AppError::Network("Invalid catalog index size".into()));
     }
@@ -237,7 +290,7 @@ async fn fetch_index(index: &str) -> AppResult<Vec<ThunderstorePackage>> {
     let chunks: Vec<Vec<ThunderstorePackage>> = stream::iter(urls)
         .map(|url| {
             let client = &client;
-            async move { get_json(client, &url).await }
+            async move { get_json(client, &url, cdn).await }
         })
         .buffered(4)
         .try_collect()
@@ -265,8 +318,9 @@ pub async fn fetch_bepinex_package() -> AppResult<ThunderstorePackage> {
         latest: crate::models::thunderstore::PackageVersion,
     }
     let p: Response = get_json(
-        &http_client()?,
+        &http_client(Policy::none())?,
         "https://thunderstore.io/api/experimental/package/denikson/BepInExPack_Valheim/",
+        super::download_settings::load()?,
     )
     .await?;
     Ok(ThunderstorePackage {
@@ -358,7 +412,7 @@ pub async fn fetch_package_text(package: &ThunderstorePackage, version: &str, pa
     if let Ok(mut path) = url.path_segments_mut() {
         path.pop_if_empty().extend([&package.owner, &package.name, version, page, ""]);
     }
-    let response = http_client()?.get(url).send().await
+    let response = http_client(Policy::default())?.get(url).send().await
         .map_err(|e| AppError::Network(format!("Could not load the {page}: {e}")))?;
     if response.status() == reqwest::StatusCode::NOT_FOUND {
         return Ok(None);
@@ -381,7 +435,7 @@ async fn upload_profile(server: &str, body: String) -> AppResult<String> {
     struct Created {
         key: String,
     }
-    let response = http_client()?
+    let response = http_client(Policy::default())?
         .post(format!("{server}/api/experimental/legacyprofile/create/"))
         .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
         .body(body)
@@ -410,7 +464,7 @@ pub async fn fetch_profile_code(code: &str) -> AppResult<String> {
     if !super::profile_share::is_code(code) {
         return Err(AppError::Profile("A profile code looks like 01234567-89ab-cdef-0123-456789abcdef.".into()));
     }
-    let client = http_client()?;
+    let client = http_client(Policy::default())?;
     for host in ["thunderstore.io", "hexium.gg"] {
         let url = format!("https://{host}/api/experimental/legacyprofile/get/{code}/");
         let response = client.get(url).send().await
@@ -446,45 +500,19 @@ pub async fn download_mod_with_progress(
     download_from_cdn(download_url, progress, cdn).await
 }
 
-async fn download_from_cdn(download_url: &str, progress: Option<ProgressFn>, cdn: super::download_settings::DownloadCdn) -> AppResult<Vec<u8>> {
+async fn download_from_cdn(download_url: &str, progress: Option<ProgressFn>, cdn: DownloadCdn) -> AppResult<Vec<u8>> {
 
     let client = reqwest::Client::builder()
         .user_agent(concat!("Macheim/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(std::time::Duration::from_secs(30))
-        .redirect(reqwest::redirect::Policy::none())
+        .redirect(Policy::none())
         // No overall timeout - large mods can be 200MB+
         .build()
         .map_err(|e| AppError::Network(format!("Failed to create HTTP client: {}", e)))?;
 
-    let response = tokio::time::timeout(
-        std::time::Duration::from_secs(45),
-        async {
-            let mut url = reqwest::Url::parse(download_url).map_err(|e| AppError::Network(e.to_string()))?;
-            for _ in 0..10 {
-                url = super::download_settings::rewrite(&url, cdn)?;
-                if url.scheme() != "https" { return Err(AppError::Network("Refusing a non-HTTPS package download".into())); }
-                let response = client.get(url.clone()).send().await.map_err(|e| AppError::Network(format!("Download from {} failed: {e}. Try an explicit Thunderstore CDN in Settings; do not disable security software.", url.host_str().unwrap_or("unknown host"))))?;
-                if !response.status().is_redirection() { return Ok(response); }
-                let location = response.headers().get(reqwest::header::LOCATION)
-                    .ok_or_else(|| AppError::Network("Download redirect has no Location".into()))?
-                    .to_str().map_err(|e| AppError::Network(e.to_string()))?;
-                url = url.join(location).map_err(|e| AppError::Network(e.to_string()))?;
-            }
-            Err(AppError::Network("Too many download redirects".into()))
-        },
-    )
-    .await
-    .map_err(|_| {
-        AppError::Network("Download server did not respond within 45 seconds. Please retry.".into())
-    })?
-    ?;
-
-    if !response.status().is_success() {
-        return Err(AppError::Network(format!(
-            "Download returned status: {}",
-            response.status()
-        )));
-    }
+    let response = tokio::time::timeout(std::time::Duration::from_secs(45), get(&client, download_url, cdn)).await
+        .map_err(|_| AppError::Network("The download server did not answer within 45 seconds. If this keeps happening, choose another Thunderstore server in Settings.".into()))??;
+    let host = response.url().host_str().unwrap_or("The server").to_owned();
 
     let total_size = response.content_length();
 
@@ -496,7 +524,7 @@ async fn download_from_cdn(download_url: &str, progress: Option<ProgressFn>, cdn
     use futures_util::StreamExt;
     while let Some(chunk) = tokio::time::timeout(std::time::Duration::from_secs(45), stream.next()).await
         .map_err(|_| AppError::Network("Download stalled for 45 seconds. Please retry; do not disable your security software.".into()))? {
-        let chunk = chunk.map_err(|e| AppError::Network(format!("Download stream error: {}", e)))?;
+        let chunk = chunk.map_err(|e| AppError::Network(format!("Download from {host} was interrupted: {}", reason(&e))))?;
         bytes.extend_from_slice(&chunk);
         if let Some(ref cb) = progress {
             cb(bytes.len() as u64, total_size);
@@ -504,6 +532,9 @@ async fn download_from_cdn(download_url: &str, progress: Option<ProgressFn>, cdn
     }
 
     info!("Downloaded {} bytes", bytes.len());
+    if !bytes.starts_with(b"PK") {
+        return Err(replaced(&host));
+    }
     Ok(bytes)
 }
 

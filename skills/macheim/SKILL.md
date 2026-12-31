@@ -59,6 +59,7 @@ Add `--json` to every command. The answer is one object:
 | Search both catalogs | `search WORDS [--limit N] [--sort downloads\|updated\|rating] [--category NAME]` |
 | One mod | `info MOD [--readme] [--changelog] [--versions]`, `--full` for long pages |
 | Install, or change to a version | `install MOD MOD@1.2.3` |
+| Go on without needed mods that no catalog offers any more | `install MOD --without-missing`, also with `update` |
 | Update all, or some | `update [MOD…]` |
 | Follow authors who left a catalog | `update --moved`, `update MOD --moved` |
 | Turn on, turn off, remove | `enable MOD`, `disable MOD`, `remove MOD` |
@@ -83,7 +84,9 @@ does everyone on a server need it, does it conflict with an installed mod, does 
 Valheim version (`updated` before a big Valheim release is a risk).
 
 **"Install these."** Install all of them in one command, so that shared libraries fit together.
-Dependencies come along by themselves. For a large or risky set, use a new profile first. The old
+Dependencies come along by themselves. If the error is
+`missing_dependencies`, name those mods to the user and ask before you add `--without-missing`. For a
+large or risky set, use a new profile first. The old
 one stays as it was, and switching back is one command. Copy the active profile, so that the user
 keeps their mods, unless they want an empty one:
 

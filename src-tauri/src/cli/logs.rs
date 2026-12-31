@@ -155,7 +155,9 @@ fn holding(wanted: &[Vec<String>], mods: &[InstalledMod], bepinex: &Path) -> Vec
     let mut holders = vec![vec![]; wanted.len()];
     for m in mods.iter().filter(|m| m.enabled) {
         let mut files = Vec::new();
-        dlls(&bepinex.join("plugins").join(&m.full_name), &mut files);
+        for dir in ["plugins", "patchers"] {
+            dlls(&bepinex.join(dir).join(&m.full_name), &mut files);
+        }
         for file in files {
             let Ok(bytes) = std::fs::read(&file) else { continue };
             for (words, holders) in wanted.iter().zip(&mut holders) {
@@ -202,7 +204,9 @@ fn names(mods: &[InstalledMod], bepinex: &Path) -> Vec<(String, Vec<String>)> {
     }
     mods.iter().filter(|m| m.enabled).map(|m| {
         let mut names = vec![m.name.clone()];
-        dlls(&bepinex.join("plugins").join(&m.full_name), &mut names);
+        for dir in ["plugins", "patchers"] {
+            dlls(&bepinex.join(dir).join(&m.full_name), &mut names);
+        }
         (m.full_name.clone(), names)
     }).collect()
 }

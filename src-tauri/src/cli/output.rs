@@ -131,6 +131,7 @@ impl From<AppError> for Failure {
             AppError::Io(_) => "file",
             AppError::Json(_) | AppError::Zip(_) => "damaged_file",
             AppError::DependencyResolution(_) => "dependencies",
+            AppError::MissingDependencies(_) => "missing_dependencies",
             AppError::Profile(_) => "profile",
             AppError::Mod(_) => "mod",
         };

@@ -1,5 +1,5 @@
 //! Where the game and the profiles are, and what a command may work on.
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use super::output::Failure;
@@ -20,6 +20,8 @@ pub struct Context {
     pub yes: bool,
     pub profile: Option<String>,
     pub download: Download,
+    /// Leave out needed mods that no catalog offers any more.
+    pub without_missing: bool,
     refresh: bool,
     wait: u64,
     args: Vec<String>,
@@ -53,7 +55,7 @@ impl Context {
                 Game { app, root, loader }
             })
             .map_err(|error| error.to_string());
-        Self { game, yes: cli.yes, profile: cli.profile.clone(), download, refresh: cli.refresh, wait: cli.wait, args }
+        Self { game, yes: cli.yes, profile: cli.profile.clone(), download, without_missing: cli.command.without_missing(), refresh: cli.refresh, wait: cli.wait, args }
     }
 
     pub fn game(&self) -> Result<&Game, Failure> {
@@ -204,15 +206,6 @@ pub fn find_installed<'a>(mods: &'a [InstalledMod], wanted: &str) -> Result<&'a 
             Err(Failure::new("ambiguous", format!("Several installed mods are named \"{wanted}\". Use the full name: {}", names.join(", ")))
                 .details(serde_json::json!({"matches": names})))
         }
-    }
-}
-
-/// Files of a mod the profile lists but that are gone, for example after an antivirus scan.
-pub fn files_missing(m: &InstalledMod, bepinex: &Path) -> bool {
-    let folder = bepinex.join(if m.enabled { "plugins" } else { "plugins_disabled" }).join(&m.full_name);
-    match std::fs::read_dir(&folder) {
-        Ok(mut entries) => entries.next().is_none(),
-        Err(_) => !folder.is_file(),
     }
 }
 

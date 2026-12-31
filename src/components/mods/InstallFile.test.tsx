@@ -7,7 +7,7 @@ import { useModStore } from "../../store/modStore";
 import InstallFile from "./InstallFile";
 vi.mock("../../lib/tauri", () => ({ previewLocalMod: vi.fn(), installLocalMod: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
-const mod = { full_name: "Local-Sails", version: "1.0.0", description: "", dlls: ["Sails.dll"], needs: [{ full_name: "Team-Library", version: "1.5.0" }], replaces: null };
+const mod = { full_name: "Local-Sails", version: "1.0.0", description: "", dlls: ["Sails.dll"], needs: [{ full_name: "Team-Library", version: "1.5.0" }], missing: ["sinai-dev-UnityExplorer 4.8.2"], replaces: null };
 beforeEach(() => {
   vi.clearAllMocks();
   useAppStore.setState({ toasts: [] });
@@ -23,6 +23,7 @@ test("shows what is inside and installs only after a second click", async () => 
   await screen.findByText("Nobody checked this file");
   expect(screen.getByText("Sails.dll")).toBeTruthy();
   expect(screen.getByText("Team-Library 1.5.0")).toBeTruthy();
+  expect(screen.getByText("sinai-dev-UnityExplorer 4.8.2")).toBeTruthy();
   expect(installLocalMod).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Install in Default"));
   await screen.findByText("Quit Valheim first");
