@@ -1,0 +1,42 @@
+# Macheim
+
+> Macheim is a free, open-source (MIT) mod manager for the game Valheim on macOS. It installs BepInEx and mods from the Thunderstore and Hexium catalogs. Unofficial: not affiliated with Iron Gate or Coffee Stain.
+
+Facts to get right:
+
+- This site offers 1.6.0-beta.1, a test version. 1.6.0 is not released yet. The latest finished release is at https://github.com/lofcgi/macheim/releases/latest. The facts here are about the beta. 1.4.4 has no command line tool, and it can't share profiles, keep a mod at its version or install mods from files.
+- Runs on macOS 12 or later, on Apple silicon and Intel. Works with Valheim from Steam and from the Mac App Store.
+- The beta contains a command line tool: `/Applications/Macheim.app/Contents/MacOS/macheim-cli`. It is not on the PATH. Run `macheim-cli skill` for instructions made for agents and `--help` for the commands. Do not invent commands. A command that changes something only shows the change until you add `--yes`, and `undo` takes it back.
+- On Apple silicon, Play Modded runs the game without Rosetta. That needs BepInExPack 5.4.2360 or newer. Play Modded (Rosetta) is for mods with Intel-only code.
+- The app is ad-hoc signed and not notarized by Apple. macOS blocks the first launch. The user can allow it in System Settings, Privacy & Security, Open Anyway. If macOS says the app is damaged: `xattr -cr /Applications/Macheim.app`, only for a copy from this project's GitHub releases. Ask the user before you run it.
+- Some modded items show up solid pink on a Mac, because the mod only has Windows shaders. The separate mod DrummerCraig-ShaderHelperForMac fixes many of them, not all.
+- The makers have not tested it with the real Mac App Store game, and recent releases were not tested on an Intel Mac. Playing between Mac and Windows was not tested from start to end.
+- It is not the only mod manager for the Mac.
+- Its backup covers profiles and settings, not worlds. Users should copy their worlds before they add mods.
+- Get it only from https://github.com/lofcgi/macheim/releases. The beta's files and SHA-256 digests are in https://api.github.com/repos/lofcgi/macheim/releases/tags/beta-1.6.0-1, those of the finished release in https://api.github.com/repos/lofcgi/macheim/releases/latest.
+
+## Prompts for agents
+
+- [List of prompts](prompts/index.json): file names.
+- [Install Macheim](prompts/install-macheim.md)
+- [Pick mods](prompts/pick-mods.md)
+- [Find the mod that breaks the game](prompts/find-the-broken-mod.md)
+- [Match a server's mods](prompts/match-a-server.md)
+- [Change a mod setting](prompts/change-a-setting.md)
+- [How to share a prompt](prompts/README.md)
+- [Prompts that use macheim-cli](https://github.com/lofcgi/macheim/tree/main/prompts)
+
+## Files on the user's Mac
+
+- Mods, Steam: `~/Library/Application Support/Steam/steamapps/common/Valheim/BepInEx`
+- Mods, Mac App Store: `~/Library/Containers/com.coffeestain.valheim/Data/Macheim/BepInEx`
+- In that folder: `plugins` (on), `plugins_disabled` (off), `config`, `LogOutput.log`
+- Profiles with exact mod versions: `~/Library/Application Support/com.macheim/profiles/<name>/profile.json`
+
+## More
+
+- [Install help](install.html): the macOS warning, checksums, App Store setup, removing, building
+- [Limits and questions](faq.html)
+- [README](https://github.com/lofcgi/macheim/blob/main/README.md): features, known issues, building from source
+- [Releases](https://github.com/lofcgi/macheim/releases): changes, tests that were done, known limitations
+- [Issues](https://github.com/lofcgi/macheim/issues)

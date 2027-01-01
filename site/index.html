@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Macheim: a Valheim mod manager for the Mac</title>
+<meta name="description" content="A free, open-source app that installs Valheim mods from Thunderstore and Hexium on a Mac.">
+<meta name="theme-color" content="#1a292c">
+<meta property="og:title" content="Macheim: a Valheim mod manager for the Mac">
+<meta property="og:description" content="A free, open-source app that installs Valheim mods from Thunderstore and Hexium on a Mac.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Macheim">
+<meta property="og:url" content="https://lofcgi.github.io/macheim/">
+<meta property="og:image" content="https://lofcgi.github.io/macheim/img/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A goat with crates on its back stands next to a wooden notice board in a forest at night. The Macheim app is on the board.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://lofcgi.github.io/macheim/">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/macheim-carve.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/grenze.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#download">Skip to download</a>
+
+<header class="gate">
+  <nav class="top wrap" aria-label="Site">
+    <ul>
+      <li><a href="install.html">Install</a></li>
+      <li><a href="faq.html">Questions</a></li>
+      <li><a href="https://github.com/lofcgi/macheim">GitHub</a></li>
+    </ul>
+  </nav>
+
+  <div class="scene" aria-hidden="true">
+    <picture><source media="(max-width: 599px)" srcset="img/gate-phone-dark.webp"><img class="art" src="img/gate-dark.webp" alt="" width="640" height="320"></picture>
+    <picture><source media="(max-width: 599px)" srcset="img/gate-phone-lit.webp"><img class="art lit" src="img/gate-lit.webp" alt="" width="640" height="320"></picture>
+    <i class="flame left"></i><i class="flame right"></i>
+  </div>
+  <img class="screen" src="img/app-installed.webp" width="1440" height="960" alt="Macheim's list of installed mods, with a switch for each mod and the Play Modded buttons.">
+  <i class="goat load" aria-hidden="true"></i>
+
+  <div class="wrap hello" id="download">
+    <h1>Macheim</h1>
+    <p class="lead">A mod manager for Valheim on the Mac.</p>
+    <p>Find mods, install them, press Play. Free and open source.</p>
+    <p class="beta"><b>Download the 1.6.0 beta</b> for macOS 12 or later:</p>
+    <p class="get" data-send>
+      <a class="plank" href="https://github.com/lofcgi/macheim/releases/download/beta-1.6.0-1/Macheim_1.6.0-beta.1_aarch64.dmg"><b>Apple silicon</b><span>M1 or later</span></a>
+      <a class="plank" href="https://github.com/lofcgi/macheim/releases/download/beta-1.6.0-1/Macheim_1.6.0-beta.1_x64.dmg"><b>Intel</b><span>Older Macs</span></a>
+    </p>
+    <p class="small">Not sure? See About This Mac in the Apple menu: <b>Chip</b> is Apple silicon, <b>Processor</b> is Intel.</p>
+    <p class="small">It's a test version. It isn't notarized by Apple, so macOS blocks it at first: <a href="install.html#warning">how to open it</a>.</p>
+    <p class="small">Latest finished release: <span data-release><a href="https://github.com/lofcgi/macheim/releases/latest">on GitHub</a></span></p>
+  </div>
+</header>
+
+<main>
+<section class="hall show" aria-label="Macheim in use">
+  <div class="frame">
+    <video src="img/demo.mp4" poster="img/demo.webp" width="1440" height="936" muted loop playsinline controls preload="none" aria-label="Recording of the app: a search for a lantern mod, its installation together with the two mods it needs, and a click on Play Modded."></video>
+    <button type="button" class="pause" hidden>Pause</button>
+  </div>
+  <div class="floor" aria-hidden="true"><i class="goat idle"></i><i class="crate"></i></div>
+</section>
+
+<section class="hall pick" aria-labelledby="does-h">
+  <div class="wrap">
+    <h2 id="does-h">What it does</h2>
+    <div class="picker">
+      <ul>
+        <li><h3><button type="button" aria-expanded="true" aria-controls="p-catalogs" data-show="catalogs">Two catalogs, one list</button></h3><p id="p-catalogs">Search Thunderstore and Hexium together. Mods come with the other mods they need.</p></li>
+        <li><h3><button type="button" aria-expanded="true" aria-controls="p-version" data-show="version">Older versions</button></h3><p id="p-version">Install the version your server uses, and keep it when other mods update.</p></li>
+        <li><h3><button type="button" aria-expanded="true" aria-controls="p-profiles" data-show="profiles">Profiles</button></h3><p id="p-profiles">One set of mods for friends, another for building. Share one as a file or a code.</p></li>
+        <li><h3><button type="button" aria-expanded="true" aria-controls="p-pink" data-show="pink">Pink items</button></h3><p id="p-pink">Mods made for Windows can turn pink on a Mac. ShaderHelperForMac fixes many of them, and Macheim can install it.</p></li>
+      </ul>
+      <div class="frame">
+        <i class="goat idle" aria-hidden="true"></i>
+        <img data-pic="catalogs" src="img/app-catalogs.webp" loading="lazy" width="1440" height="936" alt="Search results from Hexium and Thunderstore in one list.">
+        <img data-pic="version" src="img/app-version.webp" loading="lazy" width="1440" height="936" alt="A mod's page with a menu of its versions." hidden>
+        <img data-pic="profiles" src="img/app-profiles.webp" loading="lazy" width="1440" height="936" alt="Three profiles, each with its own number of mods." hidden>
+        <img data-pic="pink" src="img/app-pink.webp" loading="lazy" width="1440" height="936" alt="The Mac Compatibility page with a button that installs ShaderHelperForMac." hidden>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="camp" id="agent" aria-labelledby="agent-h">
+  <div class="scenery" aria-hidden="true">
+    <img class="art" src="img/camp-dark.webp" loading="lazy" alt="" width="640" height="320"><img class="art lit" src="img/camp-lit.webp" loading="lazy" alt="" width="640" height="320">
+    <i class="fire"></i><i class="goat sleep"></i>
+  </div>
+  <div class="wrap">
+    <h2 id="agent-h">Let your agent do it</h2>
+    <p class="intro">Give your AI agent a prompt. Each one tells it to ask before it changes anything.</p>
+    <div class="prompts" data-prompts>
+      <div class="prompt">
+        <h3 id="prompt-title"><a href="https://github.com/lofcgi/macheim/tree/main/site/prompts">Prompts on GitHub</a></h3>
+        <p id="prompt-start"></p>
+        <pre id="prompt-text" hidden></pre>
+        <p class="row" hidden><button type="button" class="plank" data-copy="prompt-text">Copy prompt</button> <a data-all href="https://github.com/lofcgi/macheim/tree/main/site/prompts">Read all of it</a></p>
+      </div>
+      <ul class="prompt-list" aria-label="Prompts"></ul>
+    </div>
+    <p class="small">Have a better one? <a href="https://github.com/lofcgi/macheim/blob/main/site/prompts/README.md">Add it on GitHub</a>.</p>
+    <p class="small" id="cli">Macheim also has a <a href="https://github.com/lofcgi/macheim#command-line-and-ai-agents">command line tool</a>. <b>Add to Claude Code</b> or <b>Add to Codex</b> in its Settings teaches it to your agent.</p>
+  </div>
+</section>
+
+<section class="first-light" id="install" aria-labelledby="install-h">
+  <div class="scenery" aria-hidden="true">
+    <img class="art" src="img/shut.webp" loading="lazy" alt="" width="640" height="320"><img class="way" src="img/open.webp" loading="lazy" alt="" width="164" height="190">
+    <i class="goat butt"></i><i class="goat wait"></i>
+  </div>
+  <div class="wrap">
+    <h2 id="install-h">Install it</h2>
+    <ol class="steps">
+      <li><h3>Drag</h3><p>Open the download and drag Macheim to Applications.</p></li>
+      <li><h3>Get past macOS</h3><p>It blocks apps that aren't notarized. Choose <b>Open Anyway</b> in Privacy &amp; Security.</p></li>
+      <li><h3>Play</h3><p>Click <b>Install BepInEx</b>, pick your mods, then <b>Play Modded</b>.</p></li>
+    </ol>
+    <p><a href="install.html#warning">macOS says it's damaged?</a></p>
+  </div>
+</section>
+
+<section class="slab" id="limits" aria-labelledby="limits-h">
+  <div class="wrap">
+    <h2 id="limits-h">What it can't do</h2>
+    <ul class="limits">
+      <li>Fix every pink mod. Some stay pink.</li>
+      <li>Promise the App Store game works. We couldn't test it.</li>
+      <li>Match your mods to a server by itself.</li>
+    </ul>
+    <p><a href="faq.html#limits">All limits</a></p>
+  </div>
+  <i class="goat pink" aria-hidden="true"></i>
+</section>
+</main>
+
+<footer class="morning">
+  <div class="scenery" aria-hidden="true"><img class="art" src="img/morning.webp" loading="lazy" alt="" width="640" height="320"><i class="goat graze"></i></div>
+  <div class="board">
+    <h2>Good morning</h2>
+    <details class="choose">
+      <summary class="plank">Download the beta</summary>
+      <div class="which">
+        <a class="plank" href="https://github.com/lofcgi/macheim/releases/download/beta-1.6.0-1/Macheim_1.6.0-beta.1_aarch64.dmg"><b>Apple silicon</b><span>M1 or later</span></a>
+        <a class="plank" href="https://github.com/lofcgi/macheim/releases/download/beta-1.6.0-1/Macheim_1.6.0-beta.1_x64.dmg"><b>Intel</b><span>Older Macs</span></a>
+      </div>
+    </details>
+  </div>
+  <div class="legal wrap">
+    <p>Macheim is an unofficial, MIT-licensed tool. It is not affiliated with Iron Gate or Coffee Stain.</p>
+    <p><a href="https://github.com/lofcgi/macheim">Source</a> <a href="https://github.com/lofcgi/macheim/issues">Issues</a> <a href="install.html">Install help</a> <a href="faq.html">Questions</a> <a href="llms.txt">llms.txt</a></p>
+  </div>
+</footer>
+<p class="said" role="status" aria-live="polite"></p>
+</body>
+</html>
