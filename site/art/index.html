@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><title>Macheim site art</title>
+<style>body{background:#222;margin:0}canvas{image-rendering:pixelated;display:block;margin:8px}</style>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { buildScene, render, camera, project, LIGHT } from './scene.js';
+import { SHOTS, GOATS } from './shots.js';
+import { goatStrip } from './goat.js';
+const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
+window.shoot = (name, torchOn, light) => {
+  const s = SHOTS[name], built = buildScene(s), cam = camera(s.W, s.H, s.fov, s.cam, s.shift);
+  const c = render(renderer, built, cam, LIGHT[light ?? s.light], torchOn, s.W, s.H, s.SS ?? 4); document.body.prepend(c);
+  const b = s.board, box = b && [project(cam, b.x - b.w / 2, b.y + b.h, b.z), project(cam, b.x + b.w / 2, b.y, b.z)];
+  return { png: c.toDataURL('image/png'), board: box, torches: built.torches.map(t => project(cam, t.x, t.y, t.z)) };
+};
+window.shootGoat = name => { const c = goatStrip(renderer, GOATS[name]); document.body.prepend(c); return c.toDataURL('image/png'); };
+window.ready = true;
+</script>

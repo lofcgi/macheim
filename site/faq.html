@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Macheim: limits and questions</title>
+<meta name="description" content="What Macheim can't do, common questions, and how to take part.">
+<meta name="theme-color" content="#1a292c">
+<meta property="og:title" content="Macheim: limits and questions">
+<meta property="og:description" content="What Macheim can't do, common questions, and how to take part.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Macheim">
+<meta property="og:url" content="https://lofcgi.github.io/macheim/faq.html">
+<meta property="og:image" content="https://lofcgi.github.io/macheim/img/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A wooden notice board in a foggy forest at night, lit by two torches, with the Macheim app on it.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://lofcgi.github.io/macheim/faq.html">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/macheim-carve.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/grenze.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body class="page">
+<a class="skip" href="#text">Skip to the text</a>
+<header class="low">
+  <div class="scenery" aria-hidden="true"><img class="art" src="img/morning.webp" alt="" width="640" height="320"></div>
+  <nav class="top wrap" aria-label="Site">
+    <a class="mark" href="./" aria-label="Macheim, home">Macheim</a>
+    <ul>
+      <li><a href="install.html">Install</a></li>
+      <li><a href="faq.html" aria-current="page">Questions</a></li>
+      <li><a href="https://github.com/lofcgi/macheim">GitHub</a></li>
+    </ul>
+  </nav>
+  <div class="wrap"><h1>Limits and questions</h1></div>
+  <i class="goat graze" aria-hidden="true"></i>
+</header>
+<main class="slab" id="text">
+  <div class="wrap">
+    <section id="limits">
+      <h2>What it can't do</h2>
+      <h3>Some mods stay pink</h3>
+      <p>Many mods include only Windows shaders, so their items turn solid pink on a Mac. ShaderHelperForMac fixes many of them, not all, and Macheim can install it on Apple silicon. The rest need a Mac version from their authors.</p>
+      <h3>Apple hasn't checked it</h3>
+      <p>The app isn't notarized. You have to <a href="install.html#warning">allow it by hand</a> after the first download.</p>
+      <h3>The App Store game is untested by us</h3>
+      <p>We don't own that version. One player confirmed in December 2026 that mods load in it. Our latest fix for it was only tested with the Steam game.</p>
+      <h3>Intel Macs get less testing</h3>
+      <p>Each release has an Intel build, but recent ones weren't tried on an Intel Mac.</p>
+      <h3>It won't match a server for you</h3>
+      <p>You choose the mods and versions the server needs. Playing together with a Windows PC hasn't been tested from start to end.</p>
+      <h3>It can't update mods from other places</h3>
+      <p>Macheim installs a <code>.zip</code> or <code>.dll</code> that you downloaded, for example from Nexus Mods. It can't update such a mod or put it in a shared profile. The same goes for mods you copy in by hand.</p>
+      <p>Each <a href="https://github.com/lofcgi/macheim/releases">release</a> says what was tested and what wasn't.</p>
+    </section>
+
+    <section>
+      <h2>Questions</h2>
+      <h3>Is this from the makers of Valheim?</h3>
+      <p>No. It has no connection to Iron Gate or Coffee Stain, and you need your own copy of the game.</p>
+      <h3>Is it the only mod manager for the Mac?</h3>
+      <p>No, there are others. If one suits you better, use that.</p>
+      <h3 id="ai">Was it made with AI?</h3>
+      <p>To a large part, yes. Claude is co-author of 29 of the 56 commits up to version 1.4.4 and of nearly all since. It also made this site. All of the code is public.</p>
+      <h3>Can mods harm my worlds?</h3>
+      <p>They can. Copy your worlds somewhere safe before you add, update or remove mods. Macheim itself doesn't edit worlds.</p>
+      <h3>How do I play without mods?</h3>
+      <p>Click Play Vanilla, or start the game without Macheim as usual.</p>
+      <h3>Do I need Rosetta?</h3>
+      <p>No. On Apple silicon, Play Modded runs the game without it. The smaller button, Play Modded (Rosetta), is for mods with Intel-only code. Macheim names such mods above that button. If your BepInExPack is older than 5.4.2360, Play Modded still uses Rosetta until you click Update BepInEx in Settings.</p>
+      <h3>Does it update by itself?</h3>
+      <p>No. You choose when Macheim and your mods update.</p>
+      <h3>What does the app connect to?</h3>
+      <p>GitHub for its own updates, and Thunderstore and Hexium for mods. It has no analytics. If you make a profile code, your mod list and the settings you tick are uploaded to Thunderstore. This site has no trackers and only asks GitHub for the latest version.</p>
+    </section>
+
+    <section id="source">
+      <h2>Open source</h2>
+      <p>Macheim is MIT-licensed and written in Rust and TypeScript. This site is in the same repository.</p>
+      <h3>Report a problem</h3>
+      <p>Say which Mac, which Macheim and which mod. The file <code>BepInEx/LogOutput.log</code> helps most. <a href="https://github.com/lofcgi/macheim/issues/new">Open an issue</a></p>
+      <h3>Test what we can't</h3>
+      <p>We're missing the App Store game and an Intel Mac. If you have one, tell us what works. <a href="https://github.com/lofcgi/macheim/issues">See the open issues</a></p>
+      <h3>Change the code</h3>
+      <p>Fork it, make a branch, open a pull request. <a href="install.html#build">How to build it</a></p>
+      <h3>Thanks to</h3>
+      <ul>
+        <li><a href="https://github.com/BepInEx/BepInEx">BepInEx</a>, the loader that makes the mods run</li>
+        <li><a href="https://thunderstore.io/c/valheim/">Thunderstore</a>, for the mod catalog and its API</li>
+        <li><a href="https://github.com/ebkr/r2modmanPlus">r2modmanPlus</a>, which inspired this project</li>
+        <li><a href="https://thunderstore.io/c/valheim/p/DrummerCraig/ShaderHelperForMac/">DrummerCraig</a>, for ShaderHelperForMac</li>
+        <li><a href="https://tauri.app/">Tauri</a>, the framework the app is built on</li>
+        <li>The Valheim modding community</li>
+      </ul>
+      <p>The forest and the goat are <a href="https://github.com/lofcgi/macheim/tree/main/site/art">drawn by code</a> in the repository. No game art is used. The app pictures show version 1.6.0's own interface and the real mod lists, run in a browser without the game. Body text is set in Grenze, under the <a href="fonts/Grenze-OFL.txt">Open Font License</a>.</p>
+    </section>
+  </div>
+</main>
+<footer class="legal wrap">
+  <p>Macheim is an unofficial, MIT-licensed tool. It is not affiliated with or endorsed by Iron Gate or Coffee Stain. Valheim is a trademark of its owner.</p>
+  <p><a href="./">Home</a> <a href="https://github.com/lofcgi/macheim">Source</a> <a href="https://github.com/lofcgi/macheim/issues">Issues</a> <a href="llms.txt">llms.txt</a></p>
+</footer>
+<p class="said" role="status" aria-live="polite"></p>
+</body>
+</html>
