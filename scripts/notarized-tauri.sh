@@ -43,12 +43,28 @@ APPLE_SIGNING_IDENTITY="Developer ID Application" npm run tauri -- "$@"
 
 dmg=("$bundle"/dmg/*.dmg)
 echo "Notarizing ${dmg[0]}"
-result=$(notarytool submit "${dmg[0]}" --wait --output-format json) || true
-echo "$result"
-field() { node -p 'JSON.parse(process.argv[1])[process.argv[2]]' "$result" "$1"; }
-if [ "$(field status)" != Accepted ]; then
-  echo "::error::Apple didn't accept the DMG: $(field status)"
-  notarytool log "$(field id)"
+field() { node -p 'JSON.parse(process.argv[1])[process.argv[2]] ?? ""' "$1" "$2" 2> /dev/null || true; }
+# Apple can take half an hour. "submit --wait" gives up when the connection is lost for a moment,
+# so this asks again and again, and only Apple's answer or five hours end it.
+pause=${NOTARY_PAUSE:-30}
+id=
+for try in 1 2 3 4 5; do
+  id=$(field "$(notarytool submit "${dmg[0]}" --output-format json)" id)
+  [ -z "$id" ] || break
+  echo "The upload failed (try $try)"
+  sleep "$pause"
+done
+[ -n "$id" ] || { echo "::error::The DMG could not be sent to Apple"; exit 1; }
+echo "Waiting for Apple, submission $id"
+status=
+for ((i = 0; i < 600; i++)); do
+  status=$(field "$(notarytool info "$id" --output-format json)" status)
+  case $status in "" | "In Progress") sleep "$pause" ;; *) break ;; esac
+done
+echo "Apple says: ${status:-nothing}"
+if [ "$status" != Accepted ]; then
+  echo "::error::Apple didn't accept the DMG: ${status:-no answer}"
+  notarytool log "$id" || true
   exit 1
 fi
 xcrun stapler staple "${dmg[0]}"
