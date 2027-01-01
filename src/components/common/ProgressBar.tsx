@@ -33,25 +33,13 @@ export default function ProgressBar({
           )}
         </div>
       )}
-      <div className="w-full h-2 rounded-full bg-[var(--color-bg-input)] overflow-hidden">
+      <div className="h-2.5 overflow-hidden bg-[var(--color-bg-input)] shadow-[inset_0_0_0_1px_var(--color-border-default)]">
         {indeterminate ? (
-          <div
-            className="h-full rounded-full bg-[var(--color-accent-primary)] animate-[indeterminate_1.5s_ease-in-out_infinite]"
-            style={{ width: "40%" }}
-          />
+          <div className="h-full w-2/5 bg-[var(--color-accent-primary)] animate-[indeterminate_1.5s_ease-in-out_infinite]" />
         ) : (
-          <div
-            className="h-full rounded-full bg-[var(--color-accent-primary)] transition-[width] duration-300 ease-out"
-            style={{ width: `${percentage}%` }}
-          />
+          <div className="h-full bg-[var(--color-accent-primary)] transition-[width] duration-300 ease-out" style={{ width: `${percentage}%` }} />
         )}
       </div>
-      <style>{`
-        @keyframes indeterminate {
-          0% { transform: translateX(-100%); }
-          100% { transform: translateX(350%); }
-        }
-      `}</style>
     </div>
   );
 }

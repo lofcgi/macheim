@@ -51,6 +51,7 @@ export interface InstalledMod {
   icon: string;
   dependencies: string[];
   installed_at: string;
+  keep_version?: boolean;
 }
 
 export interface Profile {
@@ -60,6 +61,49 @@ export interface Profile {
   mods: InstalledMod[];
   created_at: string;
   updated_at: string;
+}
+
+export interface LeftOutFile {
+  path: string;
+  reason: string;
+}
+
+export interface ProfileExportPreview {
+  mods: number;
+  manual: string[];
+  files: { path: string; size: number; warning: string | null }[];
+  left_out: LeftOutFile[];
+}
+
+export interface UnavailableMod {
+  full_name: string;
+  version: string;
+  reason: string;
+  needed_by: string[];
+}
+
+export interface ProfileImportPreview {
+  id: number;
+  name: string;
+  mods: {
+    full_name: string;
+    version: string;
+    enabled: boolean;
+    keep_version: boolean;
+    source: CatalogSource;
+    other_source: boolean;
+  }[];
+  unavailable: UnavailableMod[];
+  manual: string[];
+  config_files: string[];
+  config_bytes: number;
+  left_out: LeftOutFile[];
+}
+
+export interface ProfileImportResult {
+  profile: Profile;
+  config_files: number;
+  failed: UnavailableMod[];
 }
 
 export interface BepInExStatus {

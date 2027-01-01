@@ -4,6 +4,8 @@ on:
   push:
     tags:
       - 'v*'
+  # Without a tag it builds, signs, notarizes and checks everything, but uploads nothing.
+  workflow_dispatch:
 
 jobs:
   release:
@@ -50,34 +52,47 @@ jobs:
           npm test
           cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
 
-      - name: Build and release
-        uses: tauri-apps/tauri-action@v1
+      # The only step that gets the secrets, so the action is pinned to a commit.
+      - name: Build, sign, notarize, check and upload a draft
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # action-v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
         with:
-          tagName: ${{ github.ref_name }}
+          tauriScript: ./scripts/notarized-tauri.sh
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
           releaseName: 'Macheim ${{ github.ref_name }}'
           releaseBody: |
             ## Macheim ${{ github.ref_name }}
 
             Valheim Mod Manager for macOS.
 
-            ### What's new in 1.4.4
-            - **Mac App Store version: mods that use their own config folders now load** (thanks PianoZen). Expand World Data, Expand World Prefabs and modpacks built on them, such as Enigma Mode, stopped with "Operation not permitted" because the game looked for `BepInEx/config` next to the app in `/Applications`. Macheim now points the game at the folder that holds your mods. Just press **Play Modded** again; there is nothing to reinstall.
-            - **Pink items on Apple Silicon:** if your profile doesn't have DrummerCraig's **ShaderHelperForMac**, Macheim recommends it and can install the current version from Thunderstore in one click (#41, thanks drummercraig). It is a normal mod: update it, turn it off or remove it like any other.
-            - **Macheim's own item patch is gone.** It only worked on Valheim 0.221.12 with ShaderHelperForMac 3.3.0. If your profile still has it, its files are moved to `BepInEx/.macheim-compat-backups`. If you stayed on 3.3.0 because of the patch, you can update now.
-            - **A new setup keeps its profile** (#37, thanks s4bb4t). After the first setup, the next start could move you to a "Recovered" profile. It wasn't Cmd+Q: Macheim hadn't saved which profile was active.
-            - **Hexium modpacks that pin a version Hexium doesn't have** now get that version from Thunderstore instead of stopping (#35, thanks callum202).
-            - Corrected help texts: Macheim works with Valheim from Steam and from the Mac App Store, and Rosetta is only needed for **Play Modded**, not for **Play Modded (no Rosetta)**.
-            - 1.4.0 and later can install this update from inside Macheim. 1.3.3 and older have no updater, so download it once by hand.
+            ### What's new in 1.6.0
+            - **New look and icon.** You see about 20 mods at once instead of 4.
+            - **Faster on Apple Silicon.** **Play Modded** starts the game without Rosetta now. On an M4 Pro with 28 mods, the game started in about a third less time and the frame rate was 19 to 51% higher. If a mod only has code for Intel, Macheim names it. Use the smaller button, **Play Modded (Rosetta)**, for it. If your BepInEx is older than 5.4.2360, click **Settings → Update BepInEx** first.
+            - **Share your mods with a friend** (#36, thanks tavurth). **Profiles → Share** saves your mods, their exact versions and the settings you pick as a file or a code. **Import** also opens the ones from r2modman and Gale.
+            - **Keep a mod at its version** (#22), so updates leave it alone, for example to match your server.
+            - **Install a mod from a file**, for example from Nexus Mods.
+            - **Packs that failed before now install.** If a mod is gone from both sites, Macheim names it and asks whether to go on without it.
+            - **Fixed: Macheim didn't open** after some mods, such as those in Midgard, had run in the game.
+            - **Packs bring their settings.** Macheim put some of them in the wrong place. To get them, remove the pack and install it again. Your own settings are never overwritten.
+            - **Check updates finds mods that moved to Hexium** and moves them over if you agree.
+            - **Command line tool.** With it, AI agents such as Claude Code and Codex can find, install and fix mods for you. Turn it on in **Settings → AI agents and command line**.
+            - **Less than half the memory**, and the mod list shows right after the start.
 
             ### Good to know
-            If Macheim can't open the App Store version's data, for example after a macOS update, open **System Settings → Privacy & Security → Full Disk Access** and turn Macheim off and on again.
-            Macheim can't make every mod work on a Mac. ShaderHelperForMac covers many pink items, not all of them.
-            Using Thunderstore and Hexium together needs both catalogs to load, and doesn't guarantee that arbitrary mods work together.
-            See RELEASE-1.4.4.md for what was tested and what wasn't.
+            - 1.4.0 and later can install this update from inside Macheim. From 1.3.3 and older, download it once by hand.
+            - Settings can hold passwords, so look through the list before you share. Anyone who has a code can read what is in it.
+            - Mods are programs. Install files and import profiles only from people you trust.
+            - Some modded items stay pink on a Mac. **Mac Compatibility** offers a mod that fixes most of them.
+            - If Macheim can't open the App Store version's data after an update, open **System Settings → Privacy & Security → Full Disk Access** and turn Macheim off and on again.
+            - What was tested and what wasn't: [RELEASE-1.6.0.md](https://github.com/lofcgi/macheim/blob/${{ github.ref_name }}/RELEASE-1.6.0.md)
 
             ### Installation
             1. Download the `.dmg` file for your Mac

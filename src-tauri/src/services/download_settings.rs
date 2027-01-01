@@ -33,7 +33,7 @@ pub fn rewrite(url: &reqwest::Url, cdn: DownloadCdn) -> AppResult<reqwest::Url> 
             url.host_str(),
             Some("ccdn.thunderstore.io" | "gcdn.thunderstore.io" | "hcdn-1.hcdn.thunderstore.io")
         )
-        && url.path().starts_with("/live/repository/packages/")
+        && ["/live/repository/", "/live/blob-storage/"].iter().any(|folder| url.path().starts_with(folder))
         && url.username().is_empty()
         && url.password().is_none()
         && url.port().is_none()
@@ -71,6 +71,9 @@ mod tests {
             rewrite(&url, DownloadCdn::Hetzner).unwrap().host_str(),
             Some("hcdn-1.hcdn.thunderstore.io")
         );
+        // The mod list comes from the same servers.
+        let list = reqwest::Url::parse("https://ccdn.thunderstore.io/live/blob-storage/sha256/6bc3.sh_oe.blob").unwrap();
+        assert_eq!(rewrite(&list, DownloadCdn::Google).unwrap().as_str(), "https://gcdn.thunderstore.io/live/blob-storage/sha256/6bc3.sh_oe.blob");
         for raw in [
             "https://valheim.hexium.gg/package/test",
             "https://gcdn.thunderstore.io.evil.test/live/repository/packages/test",

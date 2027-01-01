@@ -6,7 +6,7 @@ import { useAppStore } from "../../store/appStore";
 import { useModStore } from "../../store/modStore";
 import { SHADER_HELPER, ShaderHelperBanner, ShaderHelperCard } from "./ShaderHelper";
 
-vi.mock("../../lib/tauri", () => ({ fetchPackages: vi.fn(), getInstalledMods: vi.fn(), installMod: vi.fn(), nativeLaunchAvailable: vi.fn() }));
+vi.mock("../../lib/tauri", () => ({ savedPackages: vi.fn(async () => null), fetchPackages: vi.fn(), getInstalledMods: vi.fn(), installMod: vi.fn(), nativeLaunchAvailable: vi.fn() }));
 
 const mod = (version = "4.0.17", enabled = true): InstalledMod => ({
   full_name: SHADER_HELPER, name: "ShaderHelperForMac", author: "DrummerCraig", version, enabled,

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useAppStore } from "./store/appStore";
 import { useUpdateStore } from "./store/updateStore";
 import { getGameStatus } from "./lib/tauri";
+import { refreshFromDisk } from "./lib/refresh";
 import SetupWizard from "./components/setup/SetupWizard";
 import MainLayout from "./components/layout/MainLayout";
 import UpdateBanner from "./components/layout/UpdateBanner";
@@ -31,6 +32,12 @@ export default function App() {
 
   useEffect(() => {
     void useUpdateStore.getState().checkForUpdate();
+  }, []);
+
+  useEffect(() => {
+    const refresh = () => void refreshFromDisk();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
   }, []);
 
   const needsSetup =

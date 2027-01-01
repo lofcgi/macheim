@@ -19,6 +19,9 @@ pub enum AppError {
     Reqwest(#[from] reqwest::Error),
     #[error("Dependency resolution error: {0}")]
     DependencyResolution(String),
+    /// The window recognizes this sentence and asks whether to go on without them.
+    #[error("Not offered by Thunderstore or Hexium for Valheim any more: {}. Nothing was changed.", .0.join(", "))]
+    MissingDependencies(Vec<String>),
     #[error("Profile error: {0}")]
     Profile(String),
     #[error("Mod error: {0}")]

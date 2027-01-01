@@ -1,31 +1,45 @@
 @import "tailwindcss";
 
+/* Carve is drawn for Macheim (site/art/font.py on the website branch). Grenze is under the SIL Open
+   Font License, which ships next to it in public/fonts. */
+@font-face { font-family: Carve; src: url(/fonts/macheim-carve.woff2) format("woff2"); font-display: block; }
+@font-face { font-family: Grenze; src: url(/fonts/grenze.woff2) format("woff2"); font-weight: 400 700; font-display: block; }
+
+/* The website's colors. A dark spruce wall holds the lists, dark planks hold the menu, and fire
+   marks the one thing to press. Text colors reach 4.5:1 on every background below. */
 @theme {
-  --color-bg-primary: #0f1117;
-  --color-bg-sidebar: #161b22;
-  --color-bg-card: #1c2128;
-  --color-bg-card-hover: #242b35;
-  --color-bg-input: #0d1117;
-  --color-bg-elevated: #282e38;
+  --font-display: Grenze, Georgia, serif;
+  --font-carved: Carve, Georgia, serif;
 
-  --color-border-default: #30363d;
-  --color-border-subtle: #21262d;
-  --color-border-accent: #8b5cf6;
+  --color-bg-primary: #172426;
+  --color-bg-sidebar: #261c14;
+  --color-bg-card: #1e2e31;
+  --color-bg-card-hover: #25383c;
+  --color-bg-input: #0f191b;
+  --color-bg-elevated: #2a3f43;
 
-  --color-text-primary: #e6edf3;
-  --color-text-secondary: #8b949e;
-  --color-text-muted: #6e7681;
-  --color-text-accent: #f59e0b;
+  --color-border-default: #4a6468;
+  --color-border-subtle: #2b3d40;
+  --color-border-accent: #f3a740;
 
-  --color-accent-primary: #8b5cf6;
-  --color-accent-primary-hover: #7c3aed;
-  --color-accent-amber: #f59e0b;
-  --color-accent-amber-hover: #d97706;
+  --color-text-primary: #efe7d3;
+  --color-text-secondary: #c9cfc1;
+  --color-text-muted: #a8b3a9;
+  --color-text-accent: #f3a740;
 
-  --color-success: #2ea043;
-  --color-error: #f85149;
-  --color-warning: #d29922;
-  --color-info: #58a6ff;
+  --color-accent-primary: #f3a740;
+  --color-accent-primary-hover: #ffc56a;
+  --color-accent-amber: #f3a740;
+  --color-accent-amber-hover: #ffc56a;
+  --color-on-accent: #21160a;
+
+  --color-success: #a3c585;
+  --color-error: #ff9b84;
+  --color-warning: #f0b95c;
+  --color-info: #9cc6cf;
+
+  /* Boards are sawn, not rounded. */
+  --radius: 0; --radius-xs: 0; --radius-sm: 0; --radius-md: 0; --radius-lg: 0; --radius-xl: 0; --radius-2xl: 0; --radius-3xl: 0;
 }
 
 @layer base {
@@ -43,6 +57,11 @@
     padding: 0;
   }
 
+  :root {
+    color-scheme: dark;
+    accent-color: var(--color-accent-primary);
+  }
+
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans",
       Helvetica, Arial, sans-serif;
@@ -54,9 +73,14 @@
     user-select: none;
   }
 
+  :focus-visible {
+    outline: 2px solid var(--color-accent-primary-hover);
+    outline-offset: 2px;
+  }
+
   ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 12px;
+    height: 12px;
   }
 
   ::-webkit-scrollbar-track {
@@ -64,11 +88,184 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background-color: var(--color-border-default);
-    border-radius: 4px;
+    background: var(--color-border-default) content-box;
+    border: 3px solid transparent;
   }
 
   ::-webkit-scrollbar-thumb:hover {
     background-color: var(--color-text-muted);
   }
+}
+
+@layer components {
+  /* ---------- buttons: short boards with sawn corners. The corners are shadows, so focus rings stay whole. ---------- */
+  .plank {
+    --board: var(--color-accent-primary); --top: #ffd07a; --under: #b56a1c;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex-shrink: 0;
+    margin: 2px; padding: 4px 12px 6px; min-height: 28px;
+    font: 600 16px/1.15 var(--font-display); white-space: nowrap; cursor: pointer;
+    color: var(--color-on-accent); background: var(--board);
+    box-shadow: 0 -2px var(--top), 0 2px var(--under), -2px 0 var(--board), 2px 0 var(--board);
+  }
+  .plank:hover:not(:disabled) { --board: var(--color-accent-primary-hover); }
+  .plank:active:not(:disabled) { translate: 0 2px; box-shadow: 0 -2px var(--top), 0 0 var(--under), -2px 0 var(--board), 2px 0 var(--board); }
+  .plank:disabled { opacity: .55; cursor: default; }
+  .plank-wood { --board: #4a3727; --top: #6d5136; --under: #17100b; color: var(--color-text-primary); }
+  .plank-wood:hover:not(:disabled) { --board: #5d4732; --top: #876645; }
+  .plank-stone { --board: #2c4145; --top: #3d575c; --under: #0f191b; color: var(--color-text-primary); }
+  .plank-stone:hover:not(:disabled) { --board: #385257; --top: #4f6d72; }
+  .plank-small { padding: 2px 9px 4px; min-height: 24px; font-size: 15px; }
+  .plank-danger { color: var(--color-error); }
+  .plank-danger:hover:not(:disabled) { --board: #4a2a24; --top: #6e4038; }
+  .plank-big { width: calc(100% - 4px); padding: 8px 12px 11px; font-size: 19px; }
+
+  /* A quiet square for a row's side actions. */
+  .tool { display: inline-grid; place-items: center; width: 28px; height: 28px; flex-shrink: 0; color: var(--color-text-muted); cursor: pointer; }
+  .tool:hover:not(:disabled) { color: var(--color-text-primary); background: var(--color-bg-elevated); }
+  .tool:disabled { opacity: .5; cursor: default; }
+  .tool-danger:hover:not(:disabled) { color: var(--color-error); }
+  .tool[aria-pressed="true"] { color: var(--color-accent-primary); }
+
+  /* A bolt that slides across. */
+  .bolt { position: relative; width: 38px; height: 20px; flex-shrink: 0; cursor: pointer; background: var(--color-bg-input); box-shadow: inset 0 0 0 2px #7d918f; }
+  .bolt::before { content: ""; position: absolute; left: 4px; top: 4px; width: 12px; height: 12px; background: #7d918f; transition: transform .12s; }
+  .bolt[aria-checked="true"] { background: #4a6342; box-shadow: inset 0 0 0 2px #7f9f6d; }
+  .bolt[aria-checked="true"]::before { transform: translateX(18px); background: var(--color-text-primary); }
+  .bolt:disabled { opacity: .5; }
+
+  .field { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; background: var(--color-bg-input); box-shadow: inset 0 0 0 1px #6b8386; color: var(--color-text-muted); }
+  .field:focus-within { box-shadow: inset 0 0 0 2px var(--color-accent-primary-hover); }
+  .field input { flex: 1; min-width: 0; height: 100%; background: none; font-size: 14px; color: var(--color-text-primary); outline: none; }
+  .field input::placeholder { color: var(--color-text-muted); opacity: 1; }
+  .field select { height: 100%; font-size: 13px; color: var(--color-text-primary); outline: none; cursor: pointer; }
+
+  /* macOS draws its own rounded control without this. */
+  select { appearance: none; padding-right: 24px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23c9cfc1' stroke-width='1.8'%3E%3Cpath d='m2 4 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 5px center / 12px; }
+
+  .sort { padding: 3px 9px 5px; font: 500 16px/1.2 var(--font-display); color: var(--color-text-secondary); cursor: pointer; }
+  .sort:hover { color: var(--color-text-primary); background: var(--color-bg-elevated); }
+  .sort[aria-pressed="true"] { color: var(--color-accent-primary); box-shadow: inset 0 -2px var(--color-accent-primary); }
+
+  .version { display: inline-flex; align-items: center; gap: 4px; width: 104px; height: 26px; padding: 0 6px 0 8px; font-size: 13px; color: var(--color-text-primary); cursor: pointer; }
+  .version svg { translate: 0 1px; }
+  .version svg { color: var(--color-text-muted); }
+  .version:hover:not(:disabled) { background: var(--color-bg-elevated); }
+  .tag { flex-shrink: 0; font-size: 11px; font-weight: 600; letter-spacing: .03em; color: var(--color-text-secondary); }
+
+  .about { font-size: 13px; }
+  .about summary { padding: 6px 2px; list-style: none; color: var(--color-text-secondary); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .about summary::-webkit-details-marker { display: none; }
+  .about p { position: absolute; right: 20px; top: calc(100% - 4px); width: 380px; padding: 14px 16px; line-height: 1.5; background: var(--color-bg-elevated); box-shadow: 0 0 0 2px var(--color-border-default), 0 14px 30px #0009; }
+
+  /* ---------- text, boxes and forms ---------- */
+  .link { font-size: 13px; color: var(--color-text-secondary); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .link:hover { color: var(--color-text-primary); }
+  .small { font-size: 13px; }
+  .problem { color: var(--color-error); overflow-wrap: anywhere; }
+  .note { padding: 11px 14px; color: var(--color-text-primary); background: #3a2f1c; border-left: 4px solid var(--color-warning); }
+  .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 9px 20px; font-size: 14px; color: var(--color-text-primary); background: #3a2f1c; border-bottom: 1px solid #5d4a28; }
+  .list { background: var(--color-bg-card); box-shadow: inset 0 0 0 1px var(--color-border-subtle); }
+  .list > * + * { border-top: 1px solid var(--color-border-subtle); }
+  .code { padding: 7px 11px; font: 12.5px/1.5 ui-monospace, Menlo, monospace; color: var(--color-text-primary); background: var(--color-bg-input); overflow-wrap: anywhere; user-select: text; }
+  .input { height: 32px; padding: 0 10px; font-size: 14px; color: var(--color-text-primary); background-color: var(--color-bg-input); box-shadow: inset 0 0 0 1px #6b8386; outline: none; }
+  select.input { padding-right: 28px; background-color: var(--color-bg-input); background-position: right 9px center; cursor: pointer; }
+  .input:focus { box-shadow: inset 0 0 0 2px var(--color-accent-primary-hover); }
+  .input::placeholder { color: var(--color-text-muted); opacity: 1; }
+  .input:disabled { opacity: .6; }
+  .toast { display: flex; align-items: flex-start; gap: 10px; padding: 11px 14px; background: var(--color-bg-elevated); border-left: 4px solid; box-shadow: 0 0 0 1px var(--color-border-default), 0 10px 26px #0009; animation: slideIn .25s ease-out; }
+
+  /* A board that slides in from the right, over the list. */
+  .side { position: fixed; inset: 0 0 0 auto; z-index: 50; display: flex; flex-direction: column; width: min(36rem, 100%); background: var(--color-bg-primary); border-left: 3px solid #5a432d; box-shadow: -18px 0 40px #0008; outline: none; animation: slideInRight .2s ease-out; }
+  .side h3 { font: 600 18px/1.25 var(--font-display); color: var(--color-text-primary); }
+
+  /* ---------- the menu ---------- */
+  .wall { border-right: 3px solid #5a432d; background: linear-gradient(#150e09c4, #150e09ac), url(/art/planks.png) 0 0 / 576px auto #2b221c; image-rendering: pixelated; }
+  .menu { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; }
+  .menu button { display: flex; align-items: center; gap: 11px; padding: 5px 10px 7px; font: 500 18px/1.2 var(--font-display); text-align: left; color: #d9cfb9; cursor: pointer; }
+  .menu button svg { color: #b8a98c; flex-shrink: 0; }
+  .menu button:hover { color: var(--color-text-primary); background: #ffffff0d; }
+  .menu button[aria-current] { font-weight: 600; color: var(--color-text-primary); background: #5a432d; box-shadow: 0 -2px #7a5c3d, 0 2px #17100b, -2px 0 #5a432d, 2px 0 #5a432d; }
+  .menu button[aria-current] svg { color: var(--color-accent-primary-hover); }
+
+  /* ---------- lists: ruled lines instead of cards ---------- */
+  .bar { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 20px 12px; background: var(--color-bg-primary); border-bottom: 2px solid var(--color-border-subtle); }
+
+  .row { border-bottom: 1px solid var(--color-border-subtle); }
+  .row:hover { background: var(--color-bg-card); }
+  .row button { scroll-margin-top: 130px; } /* the bar above stays in place and must not cover the focused row */
+
+  /* One .shelf per page of 48 mods. A single grid of 3,000 rows scrolled slower in WebKit while icons loaded. At most 4 columns, so every page ends in a full row. */
+  .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(420px, 25%)), 1fr)); contain: layout style; }
+  .shelf .row { display: flex; align-items: center; gap: 12px; height: 68px; padding: 0 16px 0 20px; cursor: pointer; }
+  .facts { display: grid; grid-template-columns: 58px minmax(52px, auto) minmax(0, 1fr); column-gap: 10px; font-size: 12px; line-height: 16px; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+
+  .facts-pack { grid-template-columns: 54px 36px 80px minmax(0, 1fr); column-gap: 8px; }
+
+  .ledger { container: ledger / inline-size; }
+  .ledger .row, .ledger .head { display: grid; grid-template-columns: 28px minmax(0, 7fr) 152px minmax(0, 6fr) 38px 28px; align-items: center; column-gap: 14px; padding: 0 20px; }
+  .ledger .row { height: 40px; }
+  .ledger .head { padding-block: 5px; font-size: 12px; color: var(--color-text-muted); border-bottom: 1px solid var(--color-border-subtle); }
+  .ledger .off .mod-name { color: var(--color-text-muted); }
+  .ledger .off img { filter: grayscale(1); opacity: .55; }
+  .mod-name { font: 600 17px/1.2 var(--font-display); color: var(--color-text-primary); }
+  @container ledger (width < 760px) {
+    .ledger .head { display: none; }
+    .ledger .row { grid-template-columns: 32px minmax(0, 1fr) 136px 38px 28px; height: 50px; align-content: center; row-gap: 0; }
+    .ledger .row > * { grid-row: 1 / span 2; }
+    .ledger .row > .what { grid-area: 1 / 2; align-self: end; }
+    .ledger .row > .who { grid-area: 2 / 2; align-self: start; }
+  }
+
+  .profile { display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 8px 20px; }
+  .profile[aria-current] { box-shadow: inset 4px 0 var(--color-accent-primary); }
+
+  .pick { display: block; width: 100%; padding: 7px 16px 8px 20px; font-size: 13px; text-align: left; color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border-subtle); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  .pick:hover { color: var(--color-text-primary); background: var(--color-bg-card); }
+  .pick:focus-visible, .entry :focus-visible { outline-offset: -2px; }
+  .pick[aria-current] { color: var(--color-text-primary); background: var(--color-bg-elevated); box-shadow: inset 4px 0 var(--color-accent-primary); }
+  .entry { display: grid; grid-template-columns: minmax(0, 1fr) clamp(150px, 30%, 260px); align-items: start; gap: 4px 20px; padding: 9px 20px 10px; font-size: 14px; border-bottom: 1px solid var(--color-border-subtle); }
+
+  /* Settings: names on the left, so a page can be skimmed. */
+  .settings { container: settings / inline-size; }
+  .setting { display: grid; grid-template-columns: 200px minmax(0, 620px); gap: 6px 28px; padding: 18px 20px 20px; font-size: 14px; line-height: 1.5; color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border-subtle); }
+  .setting > h3 { font: 600 19px/1.25 var(--font-display); color: var(--color-text-primary); }
+  .setting dd { color: var(--color-text-primary); }
+  @container settings (width < 720px) { .setting { grid-template-columns: minmax(0, 1fr); } }
+
+  /* ---------- first setup ---------- */
+  .setup-title { font: 34px/1.05 var(--font-carved); color: var(--color-text-primary); }
+  .pegs { display: flex; gap: 8px; margin: 20px 0 14px; }
+  .pegs i { width: 44px; height: 8px; background: #5a432d; }
+  .pegs i[data-state="now"] { background: var(--color-accent-primary); }
+  .pegs i[data-state="done"] { background: var(--color-success); }
+
+  /* ---------- pictures, for places without a list ---------- */
+  .goat { --w: 84; --n: 10; --img: url(/art/goat-idle.png); display: block; width: calc(var(--px) * var(--w)); height: calc(var(--px) * 76); background: var(--img) 0 0 / calc(var(--px) * var(--w) * var(--n)) 100% no-repeat; image-rendering: pixelated; animation: strip 2.2s steps(10) infinite; pointer-events: none; --px: 2px; }
+  .goat-sleep { --img: url(/art/goat-sleep.png); --n: 8; animation: strip 3.4s steps(8) infinite; }
+  .goat-leaves { --img: url(/art/goat-walk.png); --n: 8; --px: .5px; position: absolute; left: 0; bottom: 100%; animation: strip .8s steps(8) infinite, leaves 3.4s linear forwards; }
+  @media (min-height: 660px) { .goat-leaves { --px: 1px; } }
+  @media (min-height: 740px) { .goat-leaves { --px: 2px; } }
+
+  .camp { position: relative; isolation: isolate; overflow: hidden; background: #16292d; --px: 2px; }
+  .camp .scene { position: absolute; z-index: -1; left: calc(72% - var(--px) * 440); bottom: 0; width: calc(var(--px) * 640); height: calc(var(--px) * 320); pointer-events: none; mask: linear-gradient(transparent, #000 40%); }
+  .camp .scene img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; image-rendering: pixelated; }
+  .camp .scene .lit { animation: flicker 3.1s steps(1) infinite; }
+  .camp .fire { position: absolute; left: calc(var(--px) * 425.5); top: calc(var(--px) * 254); width: calc(var(--px) * 30); height: calc(var(--px) * 38); background: url(/art/fire.png) 0 0 / 1200% 100%; image-rendering: pixelated; animation: burn 1.1s steps(12) infinite; }
+  .camp .goat { position: absolute; left: calc(var(--px) * 338); top: calc(var(--px) * 233); }
+}
+
+@keyframes fadeIn { from { opacity: 0; } }
+@keyframes slideIn { from { opacity: 0; transform: translateX(20px); } }
+@keyframes slideInRight { from { transform: translateX(100%); } }
+@keyframes slideUp { from { transform: translateY(100%); opacity: 0; } }
+@keyframes indeterminate { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@keyframes strip { to { background-position-x: calc(var(--px) * var(--w) * var(--n) * -1); } }
+@keyframes leaves { from { transform: translateX(-100%); } to { transform: translateX(260px); } }
+@keyframes flicker { 0%, 100% { opacity: 1; } 9% { opacity: .93; } 17% { opacity: .99; } 31% { opacity: .9; } 38% { opacity: .97; } 52% { opacity: .94; } 63% { opacity: 1; } 77% { opacity: .91; } 84% { opacity: .98; } }
+@keyframes burn { to { background-position-x: calc(100% * 12 / 11); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; scroll-behavior: auto !important; }
+  .goat, .camp .fire, .camp .scene .lit { animation: none !important; }
+  .goat-leaves { display: none; }
 }

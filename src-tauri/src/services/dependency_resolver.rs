@@ -67,10 +67,8 @@ pub fn resolve_plan(
                     return Err(invalid(format!("Dependency conflict: {id} needs at least {required}, but {version} is selected/installed. Update it explicitly first or include it in the batch. No files were changed.")));
                 }
             }
-            if self.visiting.contains(id) {
-                return Err(invalid(format!("Circular dependency involving {id}")));
-            }
-            if self.done.contains(id) {
+            // Mods may name each other. All of them are staged together, so the order is no problem.
+            if self.visiting.contains(id) || self.done.contains(id) {
                 return Ok(());
             }
             if self.visiting.len() >= 128 {
@@ -110,7 +108,7 @@ pub fn resolve_plan(
                     }),
                 )
             } else {
-                (existing.unwrap().dependencies.clone(), None)
+                (existing.unwrap().dependencies.iter().map(|d| d.as_str().into()).collect(), None)
             };
             for dependency in dependencies {
                 let parsed = ParsedDependency::parse(&dependency)
@@ -155,12 +153,24 @@ pub fn resolve_plan(
             planner.choices.entry(pin.full_name).or_insert(pin.version);
         }
     }
-    // A seeded pin is only a minimum. If a mod below the targets needs a newer
-    // version of that library, the seed must move up, or an install that works
-    // without seeding would fail. Unseeded libraries are left alone, so a real
-    // conflict between two transitive pins is still rejected.
+    // Every pin is only a minimum, so of all pins for a library that isn't installed yet the
+    // highest one fits all mods. Libraries that are installed, or that the user chose a version
+    // for, are never raised here: `visit` reports those as a conflict.
     let mut stack = targets.to_vec();
     let mut seen = HashSet::new();
+    let raise = |choices: &mut HashMap<String, String>, dependency: &ParsedDependency| {
+        let version = |text: &str| semver::Version::parse(text).ok();
+        let choice = choices.entry(dependency.full_name.clone()).or_insert_with(|| dependency.version.clone());
+        if version(&dependency.version).zip(version(choice)).is_some_and(|(required, chosen)| required > chosen) {
+            *choice = dependency.version.clone();
+        }
+    };
+    for m in installed.iter().filter(|m| m.enabled) {
+        for dependency in m.dependencies.iter().filter_map(|d| ParsedDependency::parse(d)) {
+            raise(&mut planner.choices, &dependency);
+            stack.push((dependency.full_name, dependency.version));
+        }
+    }
     while let Some((id, version)) = stack.pop() {
         if !seen.insert((id.clone(), version.clone())) {
             continue;
@@ -172,18 +182,7 @@ pub fn resolve_plan(
             .flat_map(|v| v.dependencies.iter())
             .filter_map(|dependency| ParsedDependency::parse(dependency));
         for dependency in dependencies {
-            if let Some(choice) = planner.choices.get_mut(&dependency.full_name) {
-                let newer = match (
-                    semver::Version::parse(&dependency.version),
-                    semver::Version::parse(choice),
-                ) {
-                    (Ok(required), Ok(seeded)) => required > seeded,
-                    _ => false,
-                };
-                if newer {
-                    *choice = dependency.version.clone();
-                }
-            }
+            raise(&mut planner.choices, &dependency);
             stack.push((dependency.full_name, dependency.version));
         }
     }
@@ -238,6 +237,7 @@ mod tests {
             description: String::new(),
             icon: String::new(),
             installed_at: String::new(),
+            keep_version: false,
         }
     }
     #[test]
@@ -288,7 +288,7 @@ mod tests {
         assert!(resolve_dependencies("Team-A", "0.9.0", &[package("A", vec![])], &[]).is_err());
     }
     #[test]
-    fn rejects_shared_version_conflicts() {
+    fn the_highest_minimum_version_fits_all_mods() {
         let mut d = package("D", vec![]);
         let mut v = d.versions[0].clone();
         v.version_number = "2.0.0".into();
@@ -299,16 +299,25 @@ mod tests {
             package("C", vec!["Team-D-2.0.0"]),
             d,
         ];
-        assert!(resolve_dependencies("Team-A", "1.0.0", &packages, &[]).is_err());
+        let versions = |installed: &[InstalledMod]| resolve_dependencies("Team-A", "1.0.0", &packages, installed)
+            .map(|plan| plan.into_iter().map(|p| format!("{} {}", p.name, p.version)).collect::<Vec<_>>());
+        assert_eq!(versions(&[]).unwrap(), ["D 2.0.0", "B 1.0.0", "C 1.0.0"]);
+        // An installed version is only changed when the user asks for it.
+        assert!(versions(&[installed("D", "1.0.0", true, vec![])]).is_err());
+        assert_eq!(versions(&[installed("D", "2.0.0", true, vec![])]).unwrap(), ["B 1.0.0", "C 1.0.0"]);
+        // What an installed mod needs counts too.
+        assert_eq!(versions(&[installed("X", "1.0.0", true, vec!["Team-D-2.0.0"])]).unwrap()[0], "D 2.0.0");
+        let chosen = [("Team-A".to_string(), "1.0.0".to_string()), ("Team-D".to_string(), "1.0.0".to_string())];
+        assert!(resolve_plan(&chosen, &packages, &[]).unwrap_err().to_string().contains("Dependency conflict"));
     }
     #[test]
-    fn rejects_cycles() {
+    fn mods_that_name_each_other_are_installed_together() {
         let packages = vec![
             package("A", vec!["Team-B-1.0.0"]),
             package("B", vec!["Team-C-1.0.0"]),
             package("C", vec!["Team-B-1.0.0"]),
         ];
-        assert!(resolve_dependencies("Team-A", "1.0.0", &packages, &[]).is_err());
+        assert_eq!(resolve_dependencies("Team-A", "1.0.0", &packages, &[]).unwrap().len(), 2);
     }
     #[test]
     fn rejects_old_or_disabled_transitive_dependency() {

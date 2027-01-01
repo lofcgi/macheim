@@ -11,7 +11,7 @@ use crate::AppState;
 #[tauri::command]
 pub async fn detect_game(state: tauri::State<'_, Mutex<AppState>>) -> AppResult<GameStatus> {
     info!("Command: detect_game");
-    let _operation = crate::lock_operation(&state)?;
+    crate::adopt_active_profile(&state)?;
 
     match game_detector::detect_valheim() {
         Ok(path) => {
@@ -27,7 +27,12 @@ pub async fn detect_game(state: tauri::State<'_, Mutex<AppState>>) -> AppResult<
                 .game_path
                 .is_none();
             let recovered_profile = if first_detection && bepinex_installed {
-                Some(profile_manager::initialize_game_profile(&game_root)?)
+                match crate::lock_operation(&state) {
+                    Ok(_operation) => Some(profile_manager::initialize_game_profile(&game_root)?),
+                    // macheim-cli can be downloading for minutes. The app still opens with the
+                    // recorded profile and picks up files added by hand at its next start.
+                    Err(busy) => Some(profile_manager::read_active_profile(&game_root).ok_or(busy)?),
+                }
             } else {
                 None
             };
@@ -64,12 +69,19 @@ pub async fn detect_game(state: tauri::State<'_, Mutex<AppState>>) -> AppResult<
     }
 }
 
-/// Get the current game status without re-detecting.
+/// Get the current game status without re-detecting the game. The window asks for it whenever
+/// it gets the focus, so changes made with macheim-cli show up.
 #[tauri::command]
 pub async fn get_game_status(state: tauri::State<'_, Mutex<AppState>>) -> AppResult<GameStatus> {
-    let state = state.lock().map_err(|e| {
+    crate::adopt_active_profile(&state)?;
+    let mut state = state.lock().map_err(|e| {
         crate::error::AppError::GameNotFound(format!("Failed to lock state: {}", e))
     })?;
+    if let Some(path) = &state.game_path {
+        let root = game_detector::get_valheim_root(path);
+        state.bepinex_installed =
+            crate::services::bepinex_installer::check_bepinex_status(&root).installed;
+    }
 
     Ok(game_detector::get_game_status_info(
         &state.game_path,

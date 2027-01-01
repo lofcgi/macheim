@@ -47,8 +47,15 @@ export default function ProfileSelector() {
         setOpen(false);
       }
     }
-    if (open) document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
+    const handleKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    if (open) {
+      document.addEventListener("mousedown", handleClick);
+      document.addEventListener("keydown", handleKey);
+    }
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      document.removeEventListener("keydown", handleKey);
+    };
   }, [open]);
 
   const handleSwitch = async (name: string) => {
@@ -73,23 +80,24 @@ export default function ProfileSelector() {
     <div className="relative" ref={dropdownRef}>
       <button
         onClick={() => setOpen(!open)}
-        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm
-          bg-[var(--color-bg-input)] border border-[var(--color-border-default)]
-          text-[var(--color-text-primary)] hover:border-[var(--color-border-accent)]
-          transition-colors cursor-pointer"
+        aria-expanded={open}
+        title="Profile"
+        className="w-full flex items-center gap-2 px-2.5 py-1.5 text-sm
+          bg-[#120c08] border border-[#8a6f50] text-[var(--color-text-primary)]
+          hover:border-[var(--color-border-accent)] cursor-pointer"
       >
-        <User size={14} className="text-[var(--color-text-muted)] shrink-0" />
+        <User size={14} className="text-[#b8a98c] shrink-0" />
         <span className="flex-1 text-left truncate">{activeProfile}</span>
         <ChevronDown
           size={14}
-          className={`text-[var(--color-text-muted)] shrink-0 transition-transform ${
+          className={`text-[#b8a98c] shrink-0 transition-transform ${
             open ? "rotate-180" : ""
           }`}
         />
       </button>
 
       {open && (
-        <div className="absolute top-full left-0 right-0 mt-1 z-30 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-elevated)] shadow-xl shadow-black/40 overflow-hidden">
+        <div className="absolute top-full left-0 right-0 mt-1 z-30 border border-[#8a6f50] bg-[#2f2318] shadow-xl shadow-black/50 max-h-72 overflow-y-auto">
           {profiles.length === 0 ? (
             <div className="px-3 py-2 text-xs text-[var(--color-text-muted)]">
               No profiles
@@ -102,8 +110,8 @@ export default function ProfileSelector() {
                 className={`w-full flex items-center gap-2 px-3 py-2 text-sm text-left transition-colors cursor-pointer
                   ${
                     profile.name === activeProfile
-                      ? "bg-[var(--color-accent-primary)]/10 text-[var(--color-accent-primary)]"
-                      : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-card-hover)] hover:text-[var(--color-text-primary)]"
+                      ? "text-[var(--color-accent-primary)]"
+                      : "text-[var(--color-text-primary)] hover:bg-[#4a3727]"
                   }
                 `}
               >
@@ -111,7 +119,7 @@ export default function ProfileSelector() {
                 {profile.name === activeProfile && (
                   <Check size={14} className="shrink-0" />
                 )}
-                <span className="text-xs text-[var(--color-text-muted)] shrink-0">
+                <span className="text-xs text-[#c9b99a] shrink-0">
                   {profile.mods.length} mods
                 </span>
               </button>

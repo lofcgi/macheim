@@ -1,14 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
-import {
-  FileText,
-  Save,
-  RotateCcw,
-  Loader2,
-  ChevronRight,
-  Settings,
-  AlertTriangle,
-} from "lucide-react";
+import { Loader2, RotateCcw, Save } from "lucide-react";
 import { useAppStore } from "../../store/appStore";
+import Nothing from "../common/Nothing";
 import { getConfigFiles, getConfig, saveConfig } from "../../lib/tauri";
 import type {
   ConfigFile,
@@ -111,7 +104,14 @@ export default function ConfigEditor() {
         })),
       };
 
-      await saveConfig(updatedConfig);
+      // Only the edited values: the file may have changed on disk since it was opened.
+      await saveConfig({
+        ...updatedConfig,
+        sections: updatedConfig.sections.map((section) => ({
+          ...section,
+          entries: section.entries.filter((entry) => editedEntries.has(`${section.name}::${entry.key}`)),
+        })),
+      });
       setSelectedFile(updatedConfig);
       setEditedEntries(new Map());
       addToast({ type: "success", message: "Config saved." });
@@ -148,262 +148,102 @@ export default function ConfigEditor() {
       ? ([rangeMatch[1].trim(), rangeMatch[2].trim()] as const)
       : null;
 
-    // Boolean toggle
+    const common = { "aria-label": entry.key, value };
+    const change = (next: string) => handleEntryChange(section.name, entry.key, next);
+
     if (settingType === "boolean" || settingType === "bool") {
       const isTrue = value.toLowerCase() === "true";
-      return (
-        <button
-          onClick={() =>
-            handleEntryChange(section.name, entry.key, isTrue ? "false" : "true")
-          }
-          className={`relative w-10 h-5.5 rounded-full shrink-0 transition-colors cursor-pointer
-            ${isTrue ? "bg-[var(--color-accent-primary)]" : "bg-[var(--color-border-default)]"}
-          `}
-        >
-          <div
-            className={`absolute top-0.5 w-4.5 h-4.5 rounded-full bg-white shadow transition-transform
-              ${isTrue ? "translate-x-5" : "translate-x-0.5"}
-            `}
-          />
-        </button>
-      );
+      return <button role="switch" aria-checked={isTrue} aria-label={entry.key} onClick={() => change(isTrue ? "false" : "true")} className="bolt" />;
     }
 
-    // Dropdown for acceptable values
     if (acceptableValues && acceptableValues.length > 0) {
       return (
-        <select
-          value={value}
-          onChange={(e) =>
-            handleEntryChange(section.name, entry.key, e.target.value)
-          }
-          className="px-2.5 py-1.5 rounded-md text-sm bg-[var(--color-bg-input)] border border-[var(--color-border-default)]
-            text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-accent-primary)]"
-        >
-          {acceptableValues.map((av) => (
-            <option key={av} value={av}>
-              {av}
-            </option>
-          ))}
+        <select {...common} onChange={(e) => change(e.target.value)} className="input w-full">
+          {acceptableValues.map((av) => <option key={av} value={av}>{av}</option>)}
         </select>
       );
     }
 
-    // Number input for int/float with range
-    if (
-      settingType.includes("int") ||
-      settingType.includes("float") ||
-      settingType.includes("single") ||
-      settingType.includes("double")
-    ) {
+    if (["int", "float", "single", "double"].some((type) => settingType.includes(type))) {
       return (
-        <div className="flex items-center gap-2">
-          <input
-            type="number"
-            value={value}
-            onChange={(e) =>
-              handleEntryChange(section.name, entry.key, e.target.value)
-            }
-            min={acceptableRange?.[0]}
-            max={acceptableRange?.[1]}
-            className="w-28 px-2.5 py-1.5 rounded-md text-sm bg-[var(--color-bg-input)] border border-[var(--color-border-default)]
-              text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-accent-primary)]"
-          />
-          {acceptableRange && (
-            <span className="text-xs text-[var(--color-text-muted)]">
-              [{acceptableRange[0]} - {acceptableRange[1]}]
-            </span>
-          )}
-        </div>
+        <>
+          <input {...common} type="number" onChange={(e) => change(e.target.value)} min={acceptableRange?.[0]} max={acceptableRange?.[1]} className="input w-full" />
+          {acceptableRange && <p className="mt-1 text-xs text-[var(--color-text-muted)]">[{acceptableRange[0]} - {acceptableRange[1]}]</p>}
+        </>
       );
     }
 
-    // Default: text input
-    return (
-      <input
-        type="text"
-        value={value}
-        onChange={(e) =>
-          handleEntryChange(section.name, entry.key, e.target.value)
-        }
-        className="w-60 px-2.5 py-1.5 rounded-md text-sm bg-[var(--color-bg-input)] border border-[var(--color-border-default)]
-          text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-accent-primary)]"
-      />
-    );
+    return <input {...common} type="text" onChange={(e) => change(e.target.value)} className="input w-full" />;
   };
 
   return (
-    <div className="flex gap-5 h-[calc(100vh-8rem)]">
-      {/* File list */}
-      <div className="w-64 shrink-0 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-card)] overflow-hidden flex flex-col">
-        <div className="px-4 py-3 border-b border-[var(--color-border-subtle)]">
-          <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">
-            Config Files
-          </h3>
-        </div>
+    <div className="flex h-full">
+      <div className="flex w-[clamp(200px,28%,300px)] shrink-0 flex-col border-r-2 border-[var(--color-border-subtle)]">
+        <h3 className="flex h-12 shrink-0 items-center px-5 text-[13px] text-[var(--color-text-secondary)] border-b-2 border-[var(--color-border-subtle)]">Config Files</h3>
         <div className="flex-1 overflow-y-auto">
           {isLoadingFiles ? (
-            <div className="flex items-center justify-center py-8">
-              <Loader2
-                size={20}
-                className="animate-spin text-[var(--color-text-muted)]"
-              />
-            </div>
+            <Loader2 size={20} className="mx-auto my-8 animate-spin text-[var(--color-text-muted)]" />
           ) : configFiles.length === 0 ? (
-            <div className="px-4 py-8 text-center">
-              <FileText
-                size={28}
-                className="mx-auto text-[var(--color-text-muted)] mb-2"
-              />
-              <p className="text-xs text-[var(--color-text-muted)]">
-                No config files found. Install some mods first.
-              </p>
-            </div>
+            <p className="px-5 py-4 text-[13px] text-[var(--color-text-secondary)]">No config files found. Install some mods first.</p>
           ) : (
             configFiles.map((file) => (
               <button
                 key={file.filename}
                 onClick={() => handleSelectFile(file)}
-                className={`w-full flex items-center gap-2 px-4 py-2.5 text-left text-sm transition-colors cursor-pointer
-                  ${
-                    selectedFile?.filename === file.filename
-                      ? "bg-[var(--color-accent-primary)]/10 text-[var(--color-accent-primary)] border-r-2 border-[var(--color-accent-primary)]"
-                      : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-card-hover)] hover:text-[var(--color-text-primary)]"
-                  }
-                `}
+                aria-current={selectedFile?.filename === file.filename || undefined}
+                title={file.filename}
+                className="pick"
               >
-                <FileText size={14} className="shrink-0" />
-                <span className="truncate">{file.filename}</span>
-                <ChevronRight size={12} className="ml-auto shrink-0 opacity-40" />
+                {file.filename}
               </button>
             ))
           )}
         </div>
       </div>
 
-      {/* Editor */}
-      <div className="flex-1 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-card)] overflow-hidden flex flex-col">
+      <div className="flex min-w-0 flex-1 flex-col">
         {isLoadingConfig ? (
-          <div className="flex-1 flex items-center justify-center">
-            <Loader2
-              size={24}
-              className="animate-spin text-[var(--color-text-muted)]"
-            />
-          </div>
+          <Loader2 size={24} className="m-auto animate-spin text-[var(--color-text-muted)]" />
         ) : configError ? (
-          <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
-            <AlertTriangle
-              size={40}
-              className="text-[var(--color-accent-amber)] mb-3"
-            />
-            <h3 className="text-base font-semibold text-[var(--color-text-secondary)] mb-1">
-              Could not load config file
-            </h3>
-            <p className="text-sm text-[var(--color-text-muted)] max-w-md break-words">
-              {configError}
-            </p>
+          <div className="m-auto max-w-md px-6 text-center">
+            <h3 className="mb-1 font-display text-[23px] font-semibold">Could not load config file</h3>
+            <p className="problem text-sm">{configError}</p>
           </div>
         ) : !selectedFile ? (
-          <div className="flex-1 flex flex-col items-center justify-center text-center">
-            <Settings
-              size={40}
-              className="text-[var(--color-text-muted)] mb-3"
-            />
-            <h3 className="text-base font-semibold text-[var(--color-text-secondary)] mb-1">
-              Select a config file
-            </h3>
-            <p className="text-sm text-[var(--color-text-muted)]">
-              Choose a config file from the left to edit its settings.
-            </p>
-          </div>
+          <div className="m-auto"><Nothing title="Select a config file" asleep>Choose a config file from the left to edit its settings.</Nothing></div>
         ) : (
           <>
-            {/* Editor header */}
-            <div className="flex items-center justify-between px-5 py-3 border-b border-[var(--color-border-subtle)]">
-              <div>
-                <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">
-                  {selectedFile.filename.replace(/\.cfg$/i, "")}
-                </h3>
-                <p className="text-xs text-[var(--color-text-muted)]">
-                  {selectedFile.filename}
-                </p>
+            <div className="flex h-12 shrink-0 items-center gap-2 px-5 pb-1.5 border-b-2 border-[var(--color-border-subtle)]">
+              <div className="min-w-0 flex-1">
+                <h3 className="truncate font-display text-[20px] leading-tight font-semibold">{selectedFile.filename.replace(/\.cfg$/i, "")}</h3>
+                <p className="truncate text-xs text-[var(--color-text-muted)]">{selectedFile.filename}</p>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={handleReset}
-                  disabled={!hasChanges}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium
-                    border border-[var(--color-border-default)] text-[var(--color-text-secondary)]
-                    hover:bg-[var(--color-bg-elevated)] disabled:opacity-40 transition-colors cursor-pointer"
-                >
-                  <RotateCcw size={13} />
-                  Reset
-                </button>
-                <button
-                  onClick={handleSave}
-                  disabled={!hasChanges || isSaving}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium
-                    bg-[var(--color-accent-primary)] text-white
-                    hover:bg-[var(--color-accent-primary-hover)] disabled:opacity-50 transition-colors cursor-pointer"
-                >
-                  {isSaving ? (
-                    <Loader2 size={13} className="animate-spin" />
-                  ) : (
-                    <Save size={13} />
-                  )}
-                  Save
-                </button>
-              </div>
+              <button onClick={handleReset} disabled={!hasChanges} className="plank plank-stone plank-small"><RotateCcw size={13} /> Reset</button>
+              <button onClick={handleSave} disabled={!hasChanges || isSaving} className="plank plank-small">
+                {isSaving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Save
+              </button>
             </div>
 
-            {/* Config entries */}
-            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-6">
+            <div className="flex-1 overflow-y-auto pb-6">
               {selectedFile.sections.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <FileText
-                    size={28}
-                    className="text-[var(--color-text-muted)] mb-2"
-                  />
-                  <p className="text-sm text-[var(--color-text-muted)]">
-                    No editable settings found in this file.
-                  </p>
-                </div>
+                <p className="px-5 py-10 text-center text-sm text-[var(--color-text-secondary)]">No editable settings found in this file.</p>
               ) : (
                 selectedFile.sections.map((section) => (
-                  <div key={section.name}>
-                    <h4 className="text-xs font-bold text-[var(--color-accent-amber)] uppercase tracking-wider mb-3 pb-2 border-b border-[var(--color-border-subtle)]">
-                      {section.name}
-                    </h4>
-                    <div className="space-y-4">
-                      {section.entries.map((entry) => (
-                        <div
-                          key={`${section.name}-${entry.key}`}
-                          className="flex items-start justify-between gap-4"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-medium text-[var(--color-text-primary)]">
-                                {entry.key}
-                              </span>
-                              {entry.default_value && (
-                                <span className="text-[10px] text-[var(--color-text-muted)] font-mono">
-                                  default: {entry.default_value}
-                                </span>
-                              )}
-                            </div>
-                            {entry.description && (
-                              <p className="text-xs text-[var(--color-text-muted)] mt-0.5 leading-relaxed">
-                                {entry.description}
-                              </p>
-                            )}
-                          </div>
-                          <div className="shrink-0">
-                            {renderInput(section, entry)}
-                          </div>
+                  <section key={section.name}>
+                    <h4 className="px-5 pt-5 pb-1.5 font-display text-[18px] font-semibold text-[var(--color-accent-primary)]">{section.name}</h4>
+                    {section.entries.map((entry) => (
+                      <div key={`${section.name}-${entry.key}`} className="entry">
+                        <div className="min-w-0">
+                          <p className="font-semibold break-words text-[var(--color-text-primary)]">
+                            {entry.key}
+                            {entry.default_value && <span className="ml-2 text-xs font-normal text-[var(--color-text-muted)]">default: {entry.default_value}</span>}
+                          </p>
+                          {entry.description && <p className="text-[13px] leading-snug text-[var(--color-text-secondary)] whitespace-pre-line break-words">{entry.description}</p>}
                         </div>
-                      ))}
-                    </div>
-                  </div>
+                        <div>{renderInput(section, entry)}</div>
+                      </div>
+                    ))}
+                  </section>
                 ))
               )}
             </div>

@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use tracing::warn;
 
-const SYNC_DIRS: [&str; 4] = ["plugins", "patchers", "config", "plugins_disabled"];
+pub(crate) const SYNC_DIRS: [&str; 5] = ["plugins", "patchers", "config", "plugins_disabled", "patchers_disabled"];
 const ACTIVE_MARKER: &str = ".macheim-active-profile";
 
 pub fn validate_name(name: &str) -> AppResult<()> {
@@ -91,7 +91,8 @@ pub fn list_profiles() -> AppResult<Vec<Profile>> {
     profiles.sort_by_key(|p| (p.name != "Default", p.name.clone()));
     Ok(profiles)
 }
-pub fn delete_profile(name: &str) -> AppResult<()> {
+/// Returns where the files went. They can be moved back.
+pub fn delete_profile(name: &str) -> AppResult<PathBuf> {
     validate_name(name)?;
     if name == "Default" {
         return Err(AppError::Profile(
@@ -101,15 +102,13 @@ pub fn delete_profile(name: &str) -> AppResult<()> {
     load_profile(name)?;
     let archive = thunderstore_client::get_app_data_dir().join("deleted-profiles");
     std::fs::create_dir_all(&archive)?;
-    std::fs::rename(
-        get_profile_dir(name),
-        archive.join(format!(
-            "{}-{}",
-            name,
-            chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
-        )),
-    )?;
-    Ok(())
+    let archived = archive.join(format!(
+        "{}-{}",
+        name,
+        chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+    ));
+    std::fs::rename(get_profile_dir(name), &archived)?;
+    Ok(archived)
 }
 pub fn clone_profile(source_name: &str, new_name: &str) -> AppResult<Profile> {
     let mut profile = load_profile(source_name)?;
@@ -124,6 +123,11 @@ pub fn clone_profile(source_name: &str, new_name: &str) -> AppResult<Profile> {
     profile.touch();
     save_profile(&profile)?;
     Ok(profile)
+}
+/// The profile whose mods are in the game folder, if it was recorded and still exists.
+pub fn read_active_profile(root: &Path) -> Option<String> {
+    let name = std::fs::read_to_string(root.join(ACTIVE_MARKER)).ok()?;
+    load_profile(name.trim()).ok().map(|profile| profile.name)
 }
 pub fn set_active_profile(name: &str, root: &Path) -> AppResult<()> {
     validate_name(name)?;
@@ -181,6 +185,20 @@ fn only_possible_profile(profiles: &[Profile], bepinex: &Path) -> Option<String>
     };
     (!profile.mods.is_empty() && profile.mods.iter().all(live)).then(|| profile.name.clone())
 }
+/// Save the live files to `current`, then put the files of `next` in the game folder.
+pub fn change_active_profile(current: &str, next: &str, root: &Path) -> AppResult<()> {
+    // Neither the outgoing nor the incoming profile should keep the retired item patch.
+    remove_retired_patch(root);
+    save_game_state_to_profile(current, root)?;
+    switch_profile(next, root)?;
+    remove_retired_patch(root);
+    if let Err(error) = set_active_profile(next, root) {
+        switch_profile(current, root)?;
+        set_active_profile(current, root)?;
+        return Err(error);
+    }
+    Ok(())
+}
 pub fn switch_profile(name: &str, root: &Path) -> AppResult<()> {
     load_profile(name)?;
     replace_bepinex_dirs(
@@ -212,7 +230,7 @@ pub fn import_existing_mods(name: &str, root: &Path) -> AppResult<Vec<String>> {
     save_profile(&profile)?;
     Ok(added)
 }
-/// Mod folders keep no manifest, so a recovery profile can only learn a live
+/// Mod folders kept no manifest before 1.6.0, so a recovery profile can only learn a live
 /// mod's version, icon and source from the profiles that installed it. When
 /// they disagree, the live version is unknown and the mod stays unverified.
 fn known_live_mods(profiles: &[Profile], bepinex: &Path) -> AppResult<Vec<InstalledMod>> {
@@ -245,7 +263,7 @@ fn known_live_mods(profiles: &[Profile], bepinex: &Path) -> AppResult<Vec<Instal
     }
     Ok(known)
 }
-fn register_manual_mods(profile: &mut Profile, bepinex: &Path) -> AppResult<Vec<String>> {
+pub(crate) fn register_manual_mods(profile: &mut Profile, bepinex: &Path) -> AppResult<Vec<String>> {
     let mut tracked: HashSet<_> = profile.mods.iter().map(|m| m.full_name.clone()).collect();
     profile.mods.retain(|m| m.full_name != RETIRED_PATCH_DIR);
     let mut added = Vec::new();
@@ -270,7 +288,12 @@ fn register_manual_mods(profile: &mut Profile, bepinex: &Path) -> AppResult<Vec<
             {
                 continue;
             }
-            validate_name(&name)?;
+            // Mods written for Windows make folders like "Skies\skybox" while the game runs. They
+            // stay where they are, and must not keep Macheim from opening.
+            if validate_name(&name).is_err() {
+                tracing::warn!("Not listed as a mod: {name:?}");
+                continue;
+            }
             let (author, mod_name) = name.split_once('-').unwrap_or(("Unknown", &name));
             profile.mods.push(InstalledMod {
                 source: None,
@@ -283,6 +306,7 @@ fn register_manual_mods(profile: &mut Profile, bepinex: &Path) -> AppResult<Vec<
                 dependencies: vec![],
                 installed_at: chrono::Utc::now().to_rfc3339(),
                 icon: String::new(),
+                keep_version: false,
             });
             tracked.insert(name.clone());
             added.push(name);
@@ -311,33 +335,30 @@ pub fn update_mod_enabled(name: &str, full_name: &str, enabled: bool) -> AppResu
     p.touch();
     save_profile(&p)
 }
-pub fn export_profile(name: &str) -> AppResult<String> {
-    Ok(serde_json::to_string_pretty(&load_profile(name)?)?)
-}
-pub fn import_profile(json: &str, new_name: Option<&str>) -> AppResult<Profile> {
-    let mut p: Profile = serde_json::from_str(json)?;
-    if let Some(name) = new_name {
-        p.name = name.into();
-    }
-    validate_name(&p.name)?;
-    for m in &p.mods {
-        validate_name(&m.full_name)?;
-    }
-    create_profile(&p.name, &p.description)?;
+pub fn set_keep_version(name: &str, full_name: &str, keep: bool) -> AppResult<()> {
+    let mut p = load_profile(name)?;
+    let m = p
+        .mods
+        .iter_mut()
+        .find(|m| m.full_name == full_name)
+        .ok_or_else(|| AppError::Mod(format!("{full_name} is not in this profile")))?;
+    m.keep_version = keep;
     p.touch();
-    save_profile(&p)?;
-    Ok(p)
+    save_profile(&p)
 }
 /// Stage every directory before replacing any data. Restore outgoing directories
 /// on rename failure; retain recovery files if rollback itself cannot complete.
 pub(crate) fn replace_bepinex_dirs(source: &Path, target: &Path) -> AppResult<()> {
+    replace_dirs(source, target, &SYNC_DIRS)
+}
+pub(crate) fn replace_dirs(source: &Path, target: &Path, dirs: &[&str]) -> AppResult<()> {
     reject_symlink_ancestors(source)?;
     reject_symlink_ancestors(target)?;
     std::fs::create_dir_all(target)?;
     let stage = tempfile::Builder::new()
         .prefix(".macheim-stage-")
         .tempdir_in(target)?;
-    for sub in SYNC_DIRS {
+    for sub in dirs {
         reject_symlink_ancestors(&target.join(sub))?;
         let incoming = stage.path().join(format!("new-{}", sub));
         if source.join(sub).exists() {
@@ -348,7 +369,7 @@ pub(crate) fn replace_bepinex_dirs(source: &Path, target: &Path) -> AppResult<()
     }
     let mut moved = Vec::new();
     let result: AppResult<()> = (|| {
-        for sub in SYNC_DIRS {
+        for sub in dirs {
             let dest = target.join(sub);
             let old = stage.path().join(format!("old-{}", sub));
             if dest.exists() {
@@ -480,6 +501,7 @@ mod tests {
             dependencies: vec!["Team-Lib-1.0.0".into()],
             installed_at: "2026-10-01T00:00:00Z".into(),
             icon: "https://example.invalid/icon.png".into(),
+            keep_version: false,
         };
         let mut default = Profile::new("Default".into(), "".into());
         default.mods = vec![tracked("Team-Known", "1.2.0"), tracked("Team-Disputed", "1.0.0"), tracked("Team-Off", "3.1.0")];
@@ -502,6 +524,17 @@ mod tests {
             assert_eq!((m.version.as_str(), m.source), ("0.0.0", None));
         }
         assert_eq!(recovered.mods.len(), 4);
+    }
+    #[test]
+    fn a_folder_that_cannot_be_a_mod_name_is_left_alone() {
+        let game = tempfile::tempdir().unwrap();
+        for folder in ["plugins/Skies", "plugins/Skies\\skybox", "plugins/Trailing ", "plugins_disabled/a:b"] {
+            std::fs::create_dir_all(game.path().join(folder)).unwrap();
+        }
+        let mut profile = Profile::new("Default".into(), "".into());
+        assert_eq!(register_manual_mods(&mut profile, game.path()).unwrap(), ["Skies"]);
+        assert_eq!(profile.mods.len(), 1);
+        assert!(game.path().join("plugins/Skies\\skybox").is_dir());
     }
     #[test]
     fn a_single_profile_whose_mods_are_all_live_is_not_recovered() {

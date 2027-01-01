@@ -20,4 +20,4 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run verify:release
-      - run: cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --lib --test cli --locked

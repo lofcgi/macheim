@@ -8,8 +8,11 @@ pub mod download_settings;
 pub mod game_detector;
 pub mod gatekeeper;
 pub mod launcher;
+pub mod local_mod;
 pub mod mod_installer;
+pub mod operation_lock;
 pub mod profile_manager;
+pub mod profile_share;
 pub mod thunderstore_client;
 
 pub use backup_manager::*;

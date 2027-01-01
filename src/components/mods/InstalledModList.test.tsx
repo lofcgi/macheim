@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { confirm } from "@tauri-apps/plugin-dialog";
-import { getInstalledMods, listUnmanagedMods, syncMods, checkModUpdates, updateMods, fetchPackages } from "../../lib/tauri";
+import { getInstalledMods, listUnmanagedMods, setKeepVersion, syncMods, checkModUpdates, updateMods, fetchPackages } from "../../lib/tauri";
 import { useModStore } from "../../store/modStore";
 import InstalledModList from "./InstalledModList";
-vi.mock("../../lib/tauri", () => ({ getInstalledMods: vi.fn(), listUnmanagedMods: vi.fn(), syncMods: vi.fn(), toggleMod: vi.fn(), uninstallMod: vi.fn(), checkModUpdates: vi.fn(), changeModVersion: vi.fn(), updateMods: vi.fn(), fetchPackages: vi.fn(), installMod: vi.fn(), nativeLaunchAvailable: vi.fn(async () => false) }));
+vi.mock("../../lib/tauri", () => ({ getInstalledMods: vi.fn(), listUnmanagedMods: vi.fn(), syncMods: vi.fn(), toggleMod: vi.fn(), setKeepVersion: vi.fn(), uninstallMod: vi.fn(), checkModUpdates: vi.fn(), changeModVersion: vi.fn(), updateMods: vi.fn(), fetchPackages: vi.fn(), savedPackages: vi.fn(async () => null), installMod: vi.fn(), nativeLaunchAvailable: vi.fn(async () => false) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ confirm: vi.fn() }));
 const mod = { full_name: "Therzie-Wizardry", author: "Therzie", name: "Wizardry", version: "1.1.8", enabled: true, description: "", icon: "", dependencies: [], installed_at: "" };
 beforeEach(() => {
@@ -15,7 +15,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 test("batch updates require confirmation and use one profile-scoped transaction", async () => {
-  vi.mocked(checkModUpdates).mockResolvedValue([{ full_name: mod.full_name, name: mod.name, current_version: "1.1.8", latest_version: "1.1.9" }]);
+  vi.mocked(checkModUpdates).mockResolvedValue({ updates: [{ full_name: mod.full_name, name: mod.name, current_version: "1.1.8", latest_version: "1.1.9" }], moved: [], unsupported: [] });
   vi.mocked(updateMods).mockResolvedValue([{ ...mod, version: "1.1.9" }]);
   vi.mocked(confirm).mockResolvedValue(false);
   render(<InstalledModList />); await screen.findByText("Wizardry");
@@ -58,8 +58,26 @@ test("opens the version picker from the installed mod's own catalog", async () =
   vi.mocked(getInstalledMods).mockResolvedValue([{ ...mod, source: "hexium" }, { ...mod, full_name: "Manual-Mod", name: "Manual", source: null }]);
   vi.mocked(fetchPackages).mockResolvedValue([{ ...listing, source: "thunderstore" }, { ...listing, source: "hexium" }]);
   render(<InstalledModList />); await screen.findByText("Manual");
-  expect(screen.getAllByRole("button", { name: "Change version" })).toHaveLength(1);
-  fireEvent.click(screen.getByRole("button", { name: "Change version" }));
+  expect(screen.getAllByRole("button", { name: /^Change version/ })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: /^Change version of Wizardry/ }));
   await waitFor(() => expect(useModStore.getState().selectedPackage?.source).toBe("hexium"));
   expect(fetchPackages).toHaveBeenCalledTimes(1);
+});
+test("keeping a version drops its offered update and can be undone", async () => {
+  vi.mocked(getInstalledMods).mockResolvedValue([{ ...mod, source: "thunderstore" }]);
+  vi.mocked(checkModUpdates).mockResolvedValue({ updates: [{ full_name: mod.full_name, name: mod.name, current_version: "1.1.8", latest_version: "1.1.9" }], moved: [], unsupported: [] });
+  render(<InstalledModList />); await screen.findByText("Wizardry");
+  fireEvent.click(screen.getByText("Check updates"));
+  await screen.findByText("Update all (1)");
+  const keep = screen.getByRole("button", { name: "Keep version of Wizardry" });
+  expect(keep.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(keep);
+  await screen.findByText("VERSION KEPT");
+  expect(setKeepVersion).toHaveBeenCalledWith(mod.full_name, true);
+  expect(screen.queryByText(/Update all/)).toBeNull();
+  expect(screen.queryByText("Update to 1.1.9")).toBeNull();
+  expect(keep.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(keep);
+  await waitFor(() => expect(setKeepVersion).toHaveBeenLastCalledWith(mod.full_name, false));
+  expect(screen.queryByText("VERSION KEPT")).toBeNull();
 });

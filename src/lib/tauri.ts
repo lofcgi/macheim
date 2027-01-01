@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { confirm } from "@tauri-apps/plugin-dialog";
 import { useAppStore } from "../store/appStore";
 import { useModStore } from "../store/modStore";
 import { useProfileStore } from "../store/profileStore";
@@ -10,6 +11,9 @@ import type {
   PackageDetail,
   InstalledMod,
   Profile,
+  ProfileExportPreview,
+  ProfileImportPreview,
+  ProfileImportResult,
   ConfigFile,
   ConfigFileSummary,
   BackupInfo,
@@ -45,6 +49,11 @@ export async function fetchPackages(forceRefresh = false): Promise<ThunderstoreP
   return invoke<ThunderstorePackage[]>("fetch_packages", { forceRefresh });
 }
 
+/** The list from last time, or null. `recent` means that no download is needed. */
+export async function savedPackages(): Promise<{ packages: ThunderstorePackage[]; recent: boolean } | null> {
+  return invoke("saved_packages");
+}
+
 export async function searchPackages(
   query: string
 ): Promise<ThunderstorePackage[]> {
@@ -59,16 +68,36 @@ export async function getPackageDetails(
 
 // ── Mod Management ──────────────────────────────────────────────
 
+/**
+ * A mod can need others that the sites took down. Nothing is changed then, and the user decides
+ * whether to go on without them.
+ */
+async function invokeAsking(command: string, args: Record<string, unknown>): Promise<InstalledMod[]> {
+  try {
+    return await invoke<InstalledMod[]>(command, args);
+  } catch (error) {
+    const missing = /^Not offered by Thunderstore or Hexium for Valheim any more: (.+)\. Nothing was changed\.$/.exec(String(error))?.[1];
+    if (!missing || !await confirm(
+      `Neither Thunderstore nor Hexium offers these mods for Valheim any more:\n\n${missing.split(", ").join("\n")}\n\nMods that need them may not work.`,
+      { title: "Needed mods are missing", kind: "warning", okLabel: "Install without them" },
+    )) throw error;
+    return invoke<InstalledMod[]>(command, { ...args, withoutMissing: true });
+  }
+}
+
 export async function installMod(fullName: string, version: string, source?: CatalogSource): Promise<InstalledMod[]> {
-  return invoke<InstalledMod[]>("install_mod", { fullName, version, source });
+  return invokeAsking("install_mod", { fullName, version, source });
 }
 
 export interface ModUpdate { full_name: string; name: string; current_version: string; latest_version: string }
-export async function checkModUpdates(): Promise<ModUpdate[]> {
-  return invoke<ModUpdate[]>("check_mod_updates");
+/** A mod that gets no more updates in its catalog, while its author goes on in the other one. */
+export interface MovedMod extends ModUpdate { source: CatalogSource }
+export interface UpdateCheck { updates: ModUpdate[]; moved: MovedMod[]; unsupported: string[] }
+export async function checkModUpdates(): Promise<UpdateCheck> {
+  return invoke<UpdateCheck>("check_mod_updates");
 }
 export async function changeModVersion(fullName: string, version: string, source?: CatalogSource): Promise<InstalledMod[]> {
-  return invoke<InstalledMod[]>("change_mod_version", { fullName, version, source });
+  return invokeAsking("change_mod_version", { fullName, version, source });
 }
 
 export async function uninstallMod(fullName: string): Promise<void> {
@@ -79,12 +108,16 @@ export async function toggleMod(fullName: string, enable: boolean): Promise<void
   return invoke("toggle_mod", { fullName, enable });
 }
 
+export async function setKeepVersion(fullName: string, keep: boolean): Promise<void> {
+  return invoke("set_keep_version", { fullName, keep });
+}
+
 export async function getInstalledMods(): Promise<InstalledMod[]> {
   return invoke<InstalledMod[]>("get_installed_mods");
 }
 
 export async function installModpack(fullName: string, version: string, source?: CatalogSource): Promise<InstalledMod[]> {
-  return invoke<InstalledMod[]>("install_modpack", { fullName, version, source });
+  return invokeAsking("install_modpack", { fullName, version, source });
 }
 
 export interface SyncResult {
@@ -126,6 +159,65 @@ export async function deleteProfile(name: string): Promise<void> {
   return invoke("delete_profile", { name });
 }
 
+export async function previewProfileExport(name: string): Promise<ProfileExportPreview> {
+  return invoke<ProfileExportPreview>("preview_profile_export", { name });
+}
+
+export async function exportProfile(name: string, path: string, files: string[]): Promise<void> {
+  return invoke("export_profile", { name, path, files });
+}
+
+export async function previewProfileImport(from: { path: string } | { code: string }): Promise<ProfileImportPreview> {
+  return invoke<ProfileImportPreview>("preview_profile_import", from);
+}
+
+export async function importProfile(id: number, name: string, withConfigs: boolean): Promise<ProfileImportResult> {
+  return invoke<ProfileImportResult>("import_profile", { id, name, withConfigs });
+}
+
+export async function cancelProfileImport(id: number): Promise<void> {
+  return invoke("cancel_profile_import", { id });
+}
+
+/** Uploads the list and these settings to Thunderstore. Anyone with the code can read them. */
+export async function createProfileCode(name: string, files: string[]): Promise<string> {
+  return invoke<string>("create_profile_code", { name, files });
+}
+
+// ── Mods from files ─────────────────────────────────────────────
+
+export interface LocalModPreview {
+  full_name: string;
+  version: string | null;
+  description: string;
+  dlls: string[];
+  needs: { full_name: string; version: string }[];
+  /** Mods it needs that no catalog offers. */
+  missing: string[];
+  replaces: string | null;
+}
+
+export async function previewLocalMod(path: string): Promise<LocalModPreview> {
+  return invoke<LocalModPreview>("preview_local_mod", { path });
+}
+
+export async function installLocalMod(path: string, profileName: string): Promise<InstalledMod[]> {
+  return invoke<InstalledMod[]>("install_local_mod", { path, profileName });
+}
+
+// ── AI agents ───────────────────────────────────────────────────
+
+export type Agent = "claude" | "codex";
+export interface AgentSetup { command: string; claude: boolean; codex: boolean }
+
+export async function getAgentSetup(): Promise<AgentSetup> {
+  return invoke<AgentSetup>("get_agent_setup");
+}
+
+export async function installAgentSkill(agent: Agent): Promise<void> {
+  return invoke("install_agent_skill", { agent });
+}
+
 // ── Config Editor ───────────────────────────────────────────────
 
 export async function getConfigFiles(): Promise<ConfigFileSummary[]> {
@@ -156,20 +248,31 @@ export async function restoreBackup(filename: string): Promise<void> {
 
 // ── Launch ──────────────────────────────────────────────────────
 
-export async function launchModded(native = false): Promise<void> {
-  return invoke("launch_modded", { native });
+/** Starts the game without Rosetta (true), with it (false), or without it where that works (null). Returns whether Rosetta was left out. */
+export async function launchModded(native: boolean | null = null): Promise<boolean> {
+  return invoke<boolean>("launch_modded", { native });
 }
 
 export async function nativeLaunchAvailable(): Promise<boolean> {
   return invoke<boolean>("native_launch_available");
 }
 
+export async function nativeLaunchReady(): Promise<boolean> {
+  return invoke<boolean>("native_launch_ready");
+}
+
+/** Mods with Intel-only code. Empty when Play Modded uses Rosetta anyway. */
+export async function modsThatNeedRosetta(): Promise<string[]> {
+  return invoke<string[]>("mods_that_need_rosetta");
+}
+
 export async function launchVanilla(): Promise<void> {
   return invoke("launch_vanilla");
 }
 
-export async function updateMods(targets: [string, string][], profileName: string): Promise<InstalledMod[]> {
-  return invoke("update_mods", { targets, profileName });
+/** With `moveTo`, the mods come from that catalog from now on. */
+export async function updateMods(targets: [string, string][], profileName: string, moveTo?: CatalogSource): Promise<InstalledMod[]> {
+  return invokeAsking("update_mods", { targets, profileName, moveTo });
 }
 
 export type DownloadCdn = "automatic" | "cloudflare" | "google" | "hetzner";

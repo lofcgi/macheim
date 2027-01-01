@@ -286,53 +286,39 @@ fn set_executable(path: &Path) -> AppResult<()> {
 }
 
 /// Read BepInEx version from core directory.
+/// The version that BepInEx.dll carries, such as 5.4.23.6. The pack's `.doorstop_version` is the
+/// version of another part.
 fn read_bepinex_version(core_dir: &Path) -> Option<String> {
-    // Try to find BepInEx.dll or similar and extract version
-    // Or read from a version file
-    let version_file = core_dir.parent()?.join("config").join("BepInEx.cfg");
-    if version_file.exists() {
-        if let Ok(content) = std::fs::read_to_string(&version_file) {
-            // Look for a version line
-            for line in content.lines() {
-                if line.contains("Version") && line.contains("=") {
-                    let parts: Vec<&str> = line.splitn(2, '=').collect();
-                    if parts.len() == 2 {
-                        return Some(parts[1].trim().to_string());
-                    }
-                }
-            }
-        }
-    }
+    let dll = std::fs::read(core_dir.join("BepInEx.dll")).ok()?;
+    Some(file_version(&dll).unwrap_or_else(|| "5.x".into()))
+}
 
-    // Try to read from the .doorstop_version file
-    let doorstop_version = core_dir
-        .parent()
-        .and_then(|p| p.parent())
-        .map(|root| root.join(".doorstop_version"));
-
-    if let Some(dv) = doorstop_version {
-        if dv.exists() {
-            if let Ok(v) = std::fs::read_to_string(&dv) {
-                return Some(v.trim().to_string());
-            }
-        }
-    }
-
-    // Fallback: check for BepInEx.dll
-    for entry in std::fs::read_dir(core_dir).ok()? {
-        let entry = entry.ok()?;
-        let name = entry.file_name().to_string_lossy().to_string();
-        if name.starts_with("BepInEx") && name.ends_with(".dll") {
-            return Some("5.x".to_string());
-        }
-    }
-
-    None
+/// `FileVersion` in the version resource of a Windows program: UTF-16 name, padding, value.
+fn file_version(program: &[u8]) -> Option<String> {
+    let name: Vec<u8> = "FileVersion".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let at = program.windows(name.len()).position(|part| part == name)? + name.len();
+    let version: String = program[at..]
+        .chunks_exact(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .skip_while(|c| *c == 0)
+        .take_while(|c| *c != 0 && *c < 128)
+        .take(40)
+        .filter_map(|c| char::from_u32(c.into()))
+        .collect();
+    version.starts_with(|c: char| c.is_ascii_digit()).then_some(version)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_version_of_the_loader_itself() {
+        let utf16 = |text: &str| text.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>();
+        let program = [b"MZ....".to_vec(), utf16("FileVersion"), vec![0, 0, 0, 0], utf16("5.4.23.6"), vec![0, 0], utf16("x")].concat();
+        assert_eq!(file_version(&program).as_deref(), Some("5.4.23.6"));
+        assert_eq!(file_version(b"MZ"), None);
+    }
 
     fn write(path: &Path, text: &str) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();

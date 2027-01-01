@@ -1,25 +1,21 @@
 import { useEffect, useState } from "react";
-import {
-  Package,
-  Trash2,
-  Search,
-  Power,
-  PowerOff,
-  RefreshCw,
-  Loader2,
-} from "lucide-react";
+import { ChevronDown, Loader2, Package, Pin, RefreshCw, Search, Trash2 } from "lucide-react";
 import { ListSkeleton } from "../common/LoadingSkeleton";
 import { useModStore } from "../../store/modStore";
-import { checkModUpdates, updateMods, type ModUpdate } from "../../lib/tauri";
+import { checkModUpdates, updateMods, type ModUpdate, type UpdateCheck } from "../../lib/tauri";
 import { useProfileStore } from "../../store/profileStore";
 import { useAppStore } from "../../store/appStore";
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { loadCatalog } from "../../lib/catalog";
 import type { InstalledMod } from "../../lib/types";
 import { ShaderHelperBanner } from "../compatibility/ShaderHelper";
+import InstallFile from "./InstallFile";
+import Camp from "../common/Camp";
+import AbandonedMods from "./AbandonedMods";
 import {
   getInstalledMods,
   toggleMod,
+  setKeepVersion,
   uninstallMod,
   syncMods,
   listUnmanagedMods,
@@ -37,6 +33,7 @@ export default function InstalledModList() {
   const [uninstallingMod, setUninstallingMod] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [updates, setUpdates] = useState<ModUpdate[]>([]);
+  const [abandoned, setAbandoned] = useState<Omit<UpdateCheck, "updates">>({ moved: [], unsupported: [] });
   const [checking, setChecking] = useState(false);
   const [updating, setUpdating] = useState<string | null>(null);
   const [openingVersions, setOpeningVersions] = useState<string | null>(null);
@@ -57,8 +54,10 @@ export default function InstalledModList() {
     try {
       const result = await checkModUpdates();
       if (useProfileStore.getState().activeProfile !== activeProfile) return;
-      setUpdates(result);
-      addToast({ type: "info", message: result.length ? `${result.length} updates available. Check server/modpack requirements before updating.` : "No newer versions found in this profile's catalog." });
+      const { updates, ...rest } = result;
+      setUpdates(updates);
+      setAbandoned(rest);
+      addToast({ type: "info", message: updates.length ? `${updates.length === 1 ? "1 update" : `${updates.length} updates`} available. Check server/modpack requirements before updating.` : "No newer versions found in this profile's catalog." });
     } catch (err) { addToast({ type: "error", message: `Update check failed: ${err}` }); }
     finally { setChecking(false); }
   }
@@ -132,6 +131,18 @@ export default function InstalledModList() {
     }
   };
 
+  const handleKeepVersion = async (mod: InstalledMod) => {
+    const keep = !mod.keep_version;
+    try {
+      await setKeepVersion(mod.full_name, keep);
+      setInstalledMods(useModStore.getState().installedMods.map((m) => m.full_name === mod.full_name ? { ...m, keep_version: keep } : m));
+      // A list from an earlier check may still offer an update for it.
+      if (keep) setUpdates((current) => current.filter((u) => u.full_name !== mod.full_name));
+    } catch (err) {
+      addToast({ type: "error", message: `Failed to change ${mod.name}: ${err}` });
+    }
+  };
+
   const handleUninstall = async (fullName: string, name: string) => {
     setUninstallingMod(fullName);
     try {
@@ -163,68 +174,42 @@ export default function InstalledModList() {
   const disabledCount = installedMods.length - enabledCount;
 
   if (isLoading && installedMods.length === 0) {
-    return <ListSkeleton rows={8} />;
+    return <ListSkeleton rows={16} />;
   }
 
   if (installedMods.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 text-center">
-        <Package
-          size={48}
-          className="text-[var(--color-text-muted)] mb-4"
-        />
-        <h3 className="text-lg font-semibold text-[var(--color-text-secondary)] mb-1">
-          No mods installed
-        </h3>
-        <p className="text-sm text-[var(--color-text-muted)]">
+      <div className="camp h-full p-10">
+        <Camp asleep />
+        <h3 className="mb-3 text-[52px] leading-none font-carved">No mods installed</h3>
+        <p className="mb-4 max-w-sm text-base text-[var(--color-text-primary)]">
           Go to Browse Mods or Modpacks to install some.
         </p>
+        <InstallFile />
       </div>
     );
   }
 
   return (
     <div>
-      <ShaderHelperBanner />
-      {/* Search + Stats */}
-      <div className="flex flex-col gap-4 mb-6">
-        <div className="relative">
-          <Search
-            size={18}
-            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] pointer-events-none"
-          />
+      <div className="bar">
+        <label className="field flex-1 min-w-44 max-w-sm">
+          <Search size={16} className="shrink-0" />
           <input
             type="text"
             value={localSearch}
             onChange={(e) => setLocalSearch(e.target.value)}
             placeholder="Search installed mods..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm
-              bg-[var(--color-bg-input)] border border-[var(--color-border-default)]
-              text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)]
-              focus:outline-none focus:border-[var(--color-accent-primary)] focus:ring-1 focus:ring-[var(--color-accent-primary)]/30
-              transition-colors"
+            aria-label="Search installed mods"
           />
-        </div>
-
-        <div className="flex items-center gap-4 text-xs text-[var(--color-text-muted)]">
-          <span className="font-medium text-[var(--color-text-secondary)]">
-            {installedMods.length} mods total
-          </span>
-          <span className="flex items-center gap-1 text-[var(--color-success)]">
-            <Power size={12} />
-            {enabledCount} enabled
-          </span>
-          {disabledCount > 0 && (
-            <span className="flex items-center gap-1 text-[var(--color-text-muted)]">
-              <PowerOff size={12} />
-              {disabledCount} disabled
-            </span>
-          )}
-
-          <div className="flex-1" />
-          <button onClick={checkUpdates} disabled={checking || updating !== null} className="text-xs underline disabled:opacity-40">{checking ? "Checking updates..." : "Check updates"}</button>
-          {updates.length > 0 && <button onClick={() => void applyAllUpdates()} disabled={checking || updating !== null} className="text-xs underline disabled:opacity-40">{updating === "batch" ? "Staging updates..." : `Update all (${updates.length})`}</button>}
-
+        </label>
+        <p className="text-[13px] text-[var(--color-text-secondary)] whitespace-nowrap">
+          {installedMods.length} mods total, {enabledCount} enabled{disabledCount > 0 && `, ${disabledCount} disabled`}
+        </p>
+        <div className="flex flex-wrap items-center gap-1 ml-auto">
+          <InstallFile />
+          <button onClick={checkUpdates} disabled={checking || updating !== null} className="plank plank-stone plank-small">{checking ? "Checking updates..." : "Check updates"}</button>
+          {updates.length > 0 && <button onClick={() => void applyAllUpdates()} disabled={checking || updating !== null} className="plank plank-small">{updating === "batch" ? "Staging updates..." : `Update all (${updates.length})`}</button>}
           <button
             onClick={async () => {
               setSyncing(true);
@@ -259,101 +244,94 @@ export default function InstalledModList() {
               }
             }}
             disabled={syncing}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium
-              bg-[var(--color-accent-amber)] text-white hover:bg-[var(--color-accent-amber-hover)]
-              transition-all cursor-pointer disabled:opacity-60"
+            className="plank plank-stone plank-small"
           >
-            {syncing ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+            {syncing ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
             {syncing ? "Syncing..." : "Sync & Clean"}
           </button>
         </div>
       </div>
 
-      {/* Mod List */}
-      <div className="space-y-2">
-        {filtered.map((mod) => (
-          <div
-            key={mod.full_name}
-            className={`flex items-center gap-4 p-3.5 rounded-xl border transition-all
-              ${
-                mod.enabled
-                  ? "border-[var(--color-border-subtle)] bg-[var(--color-bg-card)]"
-                  : "border-[var(--color-border-subtle)] bg-[var(--color-bg-card)] opacity-50"
-              }
-            `}
-          >
-            {mod.icon ? (
-              <img
-                src={mod.icon}
-                alt={mod.name}
-                className="w-10 h-10 rounded-lg shrink-0 bg-[var(--color-bg-input)] object-cover"
-                loading="lazy"
-              />
-            ) : (
-              <div className="w-10 h-10 rounded-lg shrink-0 bg-[var(--color-bg-input)] flex items-center justify-center">
-                <Package
-                  size={18}
-                  className="text-[var(--color-text-muted)]"
-                />
-              </div>
-            )}
+      <ShaderHelperBanner />
+      <AbandonedMods {...abandoned} installed={installedMods} profile={activeProfile} busy={updating !== null} setBusy={(busy) => setUpdating(busy ? "batch" : null)} />
 
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2">
-                <h4 className="text-sm font-semibold text-[var(--color-text-primary)] truncate">
-                  {mod.name}
-                </h4>
-                <span className="text-xs text-[var(--color-text-muted)] font-mono shrink-0">
-                  v{mod.version}
-                </span>
-                {!mod.enabled && (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-text-muted)]/15 text-[var(--color-text-muted)] font-medium">
-                    DISABLED
-                  </span>
+      <div className="ledger">
+        <div className="head" aria-hidden="true">
+          <span className="col-span-2">Mod</span><span className="px-2">Version</span><span>Author and source</span><span>On</span><span />
+        </div>
+        {filtered.map((mod) => {
+          const canChange = mod.source && mod.full_name !== "denikson-BepInExPack_Valheim";
+          const update = updates.find((u) => u.full_name === mod.full_name && u.current_version === mod.version);
+          return (
+            <div key={mod.full_name} className={`row ${mod.enabled ? "" : "off"}`}>
+              {mod.icon ? (
+                <img src={mod.icon} alt="" className="w-7 h-7 bg-[var(--color-bg-input)] object-cover" loading="lazy" decoding="async" />
+              ) : (
+                <div className="w-7 h-7 bg-[var(--color-bg-input)] flex items-center justify-center">
+                  <Package size={15} className="text-[var(--color-text-muted)]" />
+                </div>
+              )}
+
+              <div className="what flex items-baseline gap-2.5 min-w-0">
+                <h4 className="mod-name truncate" title={mod.name}>{mod.name}</h4>
+                {!mod.enabled && <span className="tag">DISABLED</span>}
+                {mod.keep_version && <span className="tag text-[var(--color-accent-primary)]">VERSION KEPT</span>}
+              </div>
+
+              <div className="flex items-center gap-1 min-w-0 text-[13px] tabular-nums">
+                {canChange ? (
+                  <button onClick={() => void openVersions(mod)} disabled={openingVersions !== null} title="Change version" aria-label={`Change version of ${mod.name}, now ${mod.version}`} className="version">
+                    <span className="truncate">{mod.version}</span>
+                    {openingVersions === mod.full_name ? <Loader2 size={13} className="animate-spin shrink-0" /> : <ChevronDown size={13} className="shrink-0" />}
+                  </button>
+                ) : (
+                  <span className="px-2 truncate">{mod.version}</span>
+                )}
+                {canChange && (
+                  <button
+                    onClick={() => void handleKeepVersion(mod)}
+                    disabled={updating !== null}
+                    aria-pressed={!!mod.keep_version}
+                    aria-label={`Keep version of ${mod.name}`}
+                    title={mod.keep_version ? "Allow updates: offer updates for this mod again" : "Keep version: leave this mod out of update checks and Update all"}
+                    className="tool"
+                  >
+                    <Pin size={14} fill={mod.keep_version ? "currentColor" : "none"} />
+                  </button>
                 )}
               </div>
-              <p className="text-xs text-[var(--color-text-muted)] truncate">
-                by {mod.author} · {mod.source ?? "manual / unknown"}
-              </p>
-            </div>
 
-            {/* Toggle */}
-            {updates.filter(u => u.full_name === mod.full_name).map(u => <button key={u.full_name} onClick={() => void applyUpdate(u)} disabled={updating !== null} className="text-xs underline disabled:opacity-40">{updating === u.full_name ? "Updating..." : `Update to ${u.latest_version}`}</button>)}
-            {mod.source && mod.full_name !== "denikson-BepInExPack_Valheim" && <button onClick={() => void openVersions(mod)} disabled={openingVersions !== null} className="text-xs underline disabled:opacity-40">{openingVersions === mod.full_name ? "Loading versions..." : "Change version"}</button>}
-            <button
-              onClick={() => handleToggle(mod.full_name, mod.enabled)}
-              disabled={togglingMod === mod.full_name}
-              className={`relative w-11 h-6 rounded-full shrink-0 transition-colors cursor-pointer
-                ${
-                  mod.enabled
-                    ? "bg-[var(--color-success)]"
-                    : "bg-[var(--color-border-default)]"
-                }
-              `}
-              title={mod.enabled ? "Disable mod" : "Enable mod"}
-            >
-              <div
-                className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow-sm transition-transform
-                  ${mod.enabled ? "translate-x-[22px]" : "translate-x-0.5"}
-                `}
+              <div className="who flex items-center gap-3 min-w-0 text-[13px] text-[var(--color-text-muted)]">
+                <span className="flex-1 truncate">by {mod.author} · {mod.source === "thunderstore" ? "Thunderstore" : mod.source === "hexium" ? "Hexium" : "manual / unknown"}</span>
+                {update && <button onClick={() => void applyUpdate(update)} disabled={updating !== null} className="plank plank-small">{updating === update.full_name ? "Updating..." : `Update to ${update.latest_version}`}</button>}
+              </div>
+
+              <button
+                role="switch"
+                aria-checked={mod.enabled}
+                aria-label={mod.name}
+                onClick={() => handleToggle(mod.full_name, mod.enabled)}
+                disabled={togglingMod === mod.full_name}
+                className="bolt"
+                title={mod.enabled ? "Disable mod" : "Enable mod"}
               />
-            </button>
 
-            {/* Uninstall */}
-            <button
-              onClick={() => handleUninstall(mod.full_name, mod.name)}
-              disabled={uninstallingMod === mod.full_name}
-              className="p-2 rounded-lg text-[var(--color-text-muted)] hover:text-[var(--color-error)] hover:bg-[var(--color-error)]/10
-                transition-colors disabled:opacity-50 cursor-pointer"
-              title="Uninstall"
-            >
-              <Trash2 size={16} />
-            </button>
-          </div>
-        ))}
+              <button
+                onClick={() => handleUninstall(mod.full_name, mod.name)}
+                disabled={uninstallingMod === mod.full_name}
+                className="tool tool-danger"
+                aria-label={`Uninstall ${mod.name}`}
+                title="Uninstall"
+              >
+                <Trash2 size={15} />
+              </button>
+            </div>
+          );
+        })}
 
         {filtered.length === 0 && localSearch.trim() && (
-          <div className="text-center py-10 text-sm text-[var(--color-text-muted)]">
+          <div className="flex flex-col items-center py-14 text-sm text-[var(--color-text-secondary)]">
+            <i className="goat mb-4" aria-hidden="true" />
             No mods matching "{localSearch}"
           </div>
         )}

@@ -16,7 +16,7 @@ pub async fn install_mod(
     download_url: &str,
     description: &str,
     icon: &str,
-    dependencies: &[String],
+    dependencies: &[impl AsRef<str>],
     game_root: &Path,
 ) -> AppResult<InstalledMod> {
     let full_name = format!("{}-{}", author, name);
@@ -45,7 +45,7 @@ pub fn install_mod_from_bytes(
     version: &str,
     description: &str,
     icon: &str,
-    dependencies: &[String],
+    dependencies: &[impl AsRef<str>],
     zip_bytes: &[u8],
     game_root: &Path,
 ) -> AppResult<InstalledMod> {
@@ -75,9 +75,10 @@ pub fn install_mod_from_bytes(
         version: version.to_string(),
         description: description.to_string(),
         enabled: true,
-        dependencies: dependencies.to_vec(),
+        dependencies: dependencies.iter().map(|d| d.as_ref().to_owned()).collect(),
         installed_at: chrono::Utc::now().to_rfc3339(),
         icon: icon.to_string(),
+        keep_version: false,
     };
 
     info!(
@@ -87,130 +88,195 @@ pub fn install_mod_from_bytes(
     Ok(installed)
 }
 
-/// Analyze mod structure and copy files to the correct BepInEx directories.
-fn install_mod_files(extracted_dir: &Path, mod_name: &str, bepinex_dir: &Path) -> AppResult<()> {
-    let plugins_dir = bepinex_dir.join("plugins").join(mod_name);
-    let patchers_dir = bepinex_dir.join("patchers");
-    let config_dir = bepinex_dir.join("config");
-
-    // Check for standard mod structure
-    let has_plugins = extracted_dir.join("plugins").exists();
-    let has_patchers = extracted_dir.join("patchers").exists();
-    let has_config = extracted_dir.join("config").exists();
-
-    if has_plugins || has_patchers || has_config {
-        // Standard Thunderstore mod structure
-        if has_plugins {
-            std::fs::create_dir_all(&plugins_dir)?;
-            copy_dir_contents(&extracted_dir.join("plugins"), &plugins_dir)?;
-            debug!("Copied plugins/ to {}", plugins_dir.display());
-        }
-
-        if has_patchers {
-            std::fs::create_dir_all(&patchers_dir)?;
-            copy_dir_contents(&extracted_dir.join("patchers"), &patchers_dir)?;
-            debug!("Copied patchers/ to {}", patchers_dir.display());
-        }
-
-        if has_config {
-            std::fs::create_dir_all(&config_dir)?;
-            copy_config_defaults(&extracted_dir.join("config"), &config_dir)?;
-            debug!("Copied config/ to {}", config_dir.display());
-        }
+/// Install files that no catalog describes. An earlier copy with the same name is replaced.
+pub(crate) fn install_folder(full_name: &str, files: &Path, root: &Path) -> AppResult<()> {
+    crate::services::profile_manager::validate_name(full_name)?;
+    let bepinex = root.join("BepInEx");
+    crate::services::compatibility::reject_symlink_ancestors(&bepinex)?;
+    uninstall_mod(full_name, root)?;
+    install_mod_files(files, full_name, &bepinex)?;
+    let plugins = bepinex.join("plugins").join(full_name);
+    if plugins.exists() {
+        gatekeeper::remove_quarantine_from_dylibs(&plugins)?;
     }
-
-    // Some packages (including Therzie's mods) combine config/ with root DLLs.
-    // Route those files independently of the standard directories above.
-    let has_root_dlls = has_dll_files(extracted_dir);
-
-    if has_root_dlls {
-        // Treat root DLLs as plugins
-        std::fs::create_dir_all(&plugins_dir)?;
-        copy_files_by_extension(extracted_dir, &plugins_dir, &["dll", "dylib", "so"])?;
-        debug!("Copied root DLLs to {}", plugins_dir.display());
-    }
-
-    // Standard directories are excluded by this helper; keep root assets too.
-    copy_non_metadata_files(extracted_dir, &plugins_dir)?;
-
     Ok(())
+}
+
+/// Copy an unpacked mod to where BepInEx looks for it. Like r2modman and Gale, this finds the
+/// folders `plugins`, `patchers` and `config` at any depth, because many packages hold them
+/// inside `BepInEx/`. Everything else keeps its place, next to the mod.
+fn install_mod_files(unpacked: &Path, mod_name: &str, bepinex: &Path) -> AppResult<()> {
+    place(unpacked, &bepinex.join("plugins").join(mod_name), mod_name, bepinex)
+}
+
+fn place(source: &Path, others: &Path, mod_name: &str, bepinex: &Path) -> AppResult<()> {
+    let mut entries = std::fs::read_dir(source)?.collect::<Result<Vec<_>, _>>()?;
+    entries.sort_by_key(|e| (e.path().is_dir(), e.file_name()));
+    for entry in entries {
+        let path = entry.path();
+        if !path.is_dir() {
+            let target = others.join(entry.file_name());
+            crate::services::compatibility::reject_symlink_ancestors(&target)?;
+            std::fs::create_dir_all(others)?;
+            std::fs::copy(&path, target)?;
+            continue;
+        }
+        match entry.file_name().to_string_lossy().to_lowercase().as_str() {
+            "plugins" => copy_dir_contents(&path, &bepinex.join("plugins").join(mod_name))?,
+            "patchers" => {
+                remove_shared_patchers(&path, &bepinex.join("patchers"))?;
+                copy_dir_contents(&path, &bepinex.join("patchers").join(mod_name))?;
+            }
+            "config" => copy_config_defaults(&path, &bepinex.join("config"))?,
+            _ => place(&path, &others.join(entry.file_name()), mod_name, bepinex)?,
+        }
+    }
+    Ok(())
+}
+
+/// Before 1.6.0 patchers of all mods lay together in `patchers`, where they stayed when their mod
+/// was removed. A copy left there would be loaded a second time.
+fn remove_shared_patchers(new: &Path, shared: &Path) -> AppResult<()> {
+    for entry in std::fs::read_dir(new)? {
+        let entry = entry?;
+        let old = shared.join(entry.file_name());
+        crate::services::compatibility::reject_symlink_ancestors(&old)?;
+        if entry.path().is_dir() && old.is_dir() {
+            remove_shared_patchers(&entry.path(), &old)?;
+            if dir_is_empty(&old) {
+                std::fs::remove_dir(&old)?;
+            }
+        } else if entry.path().is_file() && old.is_file() {
+            std::fs::remove_file(&old)?;
+        }
+    }
+    Ok(())
+}
+
+/// Install one downloaded package into a staged game root, after checking that the archive is
+/// the package that was planned.
+pub fn stage_package(
+    p: &crate::models::ThunderstorePackage,
+    v: &crate::models::thunderstore::PackageVersion,
+    bytes: &[u8],
+    root: &std::path::Path,
+    enabled: bool,
+) -> AppResult<InstalledMod> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))?;
+    let mut raw = Vec::new();
+    std::io::Read::read_to_end(&mut archive.by_name("manifest.json")?, &mut raw)?;
+    let manifest = crate::models::manifest::Manifest::from_slice(&raw)?;
+    // Catalogs may add loader requirements absent from the upstream manifest.
+    // Reject archive requirements not covered by the already validated plan.
+    let covered = manifest.dependencies.iter().all(|dependency| {
+        use crate::models::thunderstore::ParsedDependency;
+        let Some(required) = ParsedDependency::parse(dependency) else {
+            return false;
+        };
+        v.dependencies.iter().any(|entry| {
+            let Some(planned) = ParsedDependency::parse(entry) else {
+                return false;
+            };
+            planned.full_name == required.full_name
+                && match (
+                    semver::Version::parse(&planned.version),
+                    semver::Version::parse(&required.version),
+                ) {
+                    (Ok(a), Ok(b)) => a >= b,
+                    _ => false,
+                }
+        })
+    });
+    if manifest.name != p.name || manifest.version_number != v.version_number || !covered {
+        return Err(AppError::Mod(
+            "Downloaded manifest does not match the selected package/version/dependencies".into(),
+        ));
+    }
+    uninstall_mod(&p.full_name, root)?;
+    let mut result = install_mod_from_bytes(
+        &p.owner,
+        &p.name,
+        &v.version_number,
+        &v.description,
+        &v.icon,
+        &v.dependencies,
+        bytes,
+        root,
+    )?;
+    if !enabled && root.join("BepInEx/plugins").join(&p.full_name).exists() {
+        toggle_mod(&p.full_name, false, root)?;
+    }
+    result.enabled = enabled;
+    result.source = Some(p.source);
+    Ok(result)
+}
+
+/// The folders that hold a mod's own files, and where they go while the mod is off.
+const MOD_DIRS: [(&str, &str); 2] = [("plugins", "plugins_disabled"), ("patchers", "patchers_disabled")];
+
+fn dir_is_empty(path: &Path) -> bool {
+    std::fs::read_dir(path).map_or(true, |mut entries| entries.next().is_none())
+}
+
+/// Whether anything of an installed mod is there. Its files can go missing, for example after an
+/// antivirus scan.
+pub fn has_files(m: &InstalledMod, bepinex: &Path) -> bool {
+    MOD_DIRS.iter().any(|(on, off)| {
+        let path = bepinex.join(if m.enabled { on } else { off }).join(&m.full_name);
+        path.is_file() || !dir_is_empty(&path)
+    })
 }
 
 /// Uninstall a mod by removing its files.
 pub fn uninstall_mod(mod_full_name: &str, game_root: &Path) -> AppResult<()> {
     crate::services::profile_manager::validate_name(mod_full_name)?;
-    info!("Uninstalling mod: {}", mod_full_name);
-
-    let bepinex_dir = game_root.join("BepInEx");
-
-    // Remove from plugins
-    let plugins_dir = bepinex_dir.join("plugins").join(mod_full_name);
-    if plugins_dir.exists() {
-        crate::services::compatibility::reject_symlink_ancestors(&plugins_dir)?;
-        if plugins_dir.is_file() {
-            std::fs::remove_file(&plugins_dir)?;
-        } else {
-            std::fs::remove_dir_all(&plugins_dir)?;
+    for dir in MOD_DIRS.iter().flat_map(|(on, off)| [on, off]) {
+        let path = game_root.join("BepInEx").join(dir).join(mod_full_name);
+        if !path.exists() {
+            continue;
         }
-        debug!("Removed plugins: {}", plugins_dir.display());
-    }
-
-    // Also check plugins_disabled
-    let disabled_dir = bepinex_dir.join("plugins_disabled").join(mod_full_name);
-    if disabled_dir.exists() {
-        crate::services::compatibility::reject_symlink_ancestors(&disabled_dir)?;
-        if disabled_dir.is_file() {
-            std::fs::remove_file(&disabled_dir)?;
+        crate::services::compatibility::reject_symlink_ancestors(&path)?;
+        if path.is_file() {
+            std::fs::remove_file(&path)?;
         } else {
-            std::fs::remove_dir_all(&disabled_dir)?;
+            std::fs::remove_dir_all(&path)?;
         }
-        debug!("Removed disabled plugins: {}", disabled_dir.display());
+        debug!("Removed {}", path.display());
     }
-
     info!("Mod uninstalled: {}", mod_full_name);
     Ok(())
 }
 
-/// Enable or disable a mod by moving it between plugins/ and plugins_disabled/.
+/// Enable or disable a mod by moving its folders. Returns whether it is on now.
 pub fn toggle_mod(mod_full_name: &str, enable: bool, game_root: &Path) -> AppResult<bool> {
     crate::services::profile_manager::validate_name(mod_full_name)?;
-    let bepinex_dir = game_root.join("BepInEx");
-    let plugins_dir = bepinex_dir.join("plugins").join(mod_full_name);
-    let disabled_dir = bepinex_dir.join("plugins_disabled").join(mod_full_name);
-
-    if enable {
-        // Move from disabled to plugins
-        if disabled_dir.exists() {
-            std::fs::create_dir_all(bepinex_dir.join("plugins"))?;
-            move_dir(&disabled_dir, &plugins_dir)?;
-            info!("Enabled mod: {}", mod_full_name);
-            Ok(true)
-        } else if plugins_dir.exists() {
-            // Already enabled
-            Ok(true)
-        } else {
-            Err(AppError::Mod(format!(
-                "Mod '{}' files not found",
-                mod_full_name
-            )))
-        }
-    } else {
-        // Move from plugins to disabled
-        if plugins_dir.exists() {
-            std::fs::create_dir_all(bepinex_dir.join("plugins_disabled"))?;
-            move_dir(&plugins_dir, &disabled_dir)?;
-            info!("Disabled mod: {}", mod_full_name);
-            Ok(false)
-        } else if disabled_dir.exists() {
-            // Already disabled
-            Ok(false)
-        } else {
-            Err(AppError::Mod(format!(
-                "Mod '{}' files not found",
-                mod_full_name
-            )))
+    let bepinex = game_root.join("BepInEx");
+    let mut found = false;
+    let mut moves = Vec::new();
+    for (on, off) in MOD_DIRS {
+        let (from, to) = if enable { (off, on) } else { (on, off) };
+        let (from, to) = (bepinex.join(from).join(mod_full_name), bepinex.join(to).join(mod_full_name));
+        found |= from.exists() || to.exists();
+        if from.exists() {
+            if to.exists() {
+                return Err(both_copies());
+            }
+            moves.push((from, to));
         }
     }
+    if !found {
+        return Err(AppError::Mod(format!("Mod '{mod_full_name}' files not found")));
+    }
+    for (from, to) in moves {
+        std::fs::create_dir_all(to.parent().unwrap_or(&bepinex))?;
+        move_dir(&from, &to)?;
+    }
+    info!("{} mod: {}", if enable { "Enabled" } else { "Disabled" }, mod_full_name);
+    Ok(enable)
+}
+
+fn both_copies() -> AppError {
+    AppError::Mod("Both enabled and disabled copies exist. Back them up and resolve the conflict first.".into())
 }
 
 /// Get list of installed mods by scanning the BepInEx/plugins directory.
@@ -236,7 +302,7 @@ pub fn scan_installed_mods(game_root: &Path) -> AppResult<Vec<String>> {
 
 // --- Helper functions ---
 
-fn extract_zip(zip_bytes: &[u8], target: &Path) -> AppResult<()> {
+pub(crate) fn extract_zip(zip_bytes: &[u8], target: &Path) -> AppResult<()> {
     let cursor = std::io::Cursor::new(zip_bytes);
     let mut archive = zip::ZipArchive::new(cursor)?;
 
@@ -286,10 +352,7 @@ fn move_dir(src: &Path, dst: &Path) -> AppResult<()> {
     crate::services::compatibility::reject_symlink_ancestors(src)?;
     crate::services::compatibility::reject_symlink_ancestors(dst)?;
     if dst.exists() {
-        return Err(AppError::Mod(
-            "Both enabled and disabled copies exist. Back them up and resolve the conflict first."
-                .into(),
-        ));
+        return Err(both_copies());
     }
     // Try rename first (fast, same filesystem)
     if std::fs::rename(src, dst).is_ok() {
@@ -320,73 +383,6 @@ fn copy_config_defaults(src: &Path, dst: &Path) -> AppResult<()> {
             std::fs::copy(entry.path(), dest)?;
         }
     }
-    Ok(())
-}
-
-fn has_dll_files(dir: &Path) -> bool {
-    if let Ok(entries) = std::fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            if let Some(ext) = entry.path().extension() {
-                if ext == "dll" || ext == "dylib" || ext == "so" {
-                    return true;
-                }
-            }
-        }
-    }
-    false
-}
-
-fn copy_files_by_extension(src: &Path, dst: &Path, extensions: &[&str]) -> AppResult<()> {
-    std::fs::create_dir_all(dst)?;
-
-    for entry in std::fs::read_dir(src)? {
-        let entry = entry?;
-        let path = entry.path();
-        if path.is_file() {
-            if let Some(ext) = path.extension() {
-                if extensions.iter().any(|e| ext == *e) {
-                    let dst_file = dst.join(entry.file_name());
-                    crate::services::compatibility::reject_symlink_ancestors(&dst_file)?;
-                    std::fs::copy(&path, &dst_file)?;
-                }
-            }
-        }
-    }
-
-    Ok(())
-}
-
-fn copy_non_metadata_files(src: &Path, dst: &Path) -> AppResult<()> {
-    let skip_files = [
-        "manifest.json",
-        "icon.png",
-        "README.md",
-        "CHANGELOG.md",
-        "LICENSE",
-    ];
-
-    std::fs::create_dir_all(dst)?;
-
-    for entry in std::fs::read_dir(src)? {
-        let entry = entry?;
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().to_string();
-
-        if path.is_file() && !skip_files.contains(&name.as_str()) {
-            let dst_file = dst.join(&name);
-            if !dst_file.exists() {
-                std::fs::copy(&path, &dst_file)?;
-            }
-        } else if path.is_dir() {
-            let dir_name = name.to_lowercase();
-            // Skip standard Thunderstore directories already handled
-            if dir_name != "plugins" && dir_name != "patchers" && dir_name != "config" {
-                let dst_subdir = dst.join(&name);
-                copy_dir_contents(&path, &dst_subdir)?;
-            }
-        }
-    }
-
     Ok(())
 }
 
@@ -452,7 +448,7 @@ mod tests {
         );
         assert!(destination.path().join("config/translation.yml").is_file());
         assert!(!plugin.join("config").exists());
-        assert!(!plugin.join("manifest.json").exists());
+        assert!(plugin.join("manifest.json").exists());
     }
 
     #[test]
@@ -477,11 +473,82 @@ mod tests {
             .path()
             .join("plugins/Test-Mod/Helper.dll")
             .is_file());
-        assert!(destination.path().join("patchers/Patcher.dll").is_file());
+        assert!(destination.path().join("patchers/Test-Mod/Patcher.dll").is_file());
         assert!(destination.path().join("config/test.cfg").is_file());
         assert!(!destination
             .path()
             .join("plugins/Test-Mod/patchers")
             .exists());
+    }
+
+    fn files(dir: &Path) -> Vec<String> {
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if entry.path().is_dir() {
+                found.extend(files(&entry.path()).into_iter().map(|f| format!("{name}/{f}")));
+            } else {
+                found.push(name);
+            }
+        }
+        found.sort();
+        found
+    }
+
+    fn unpack(paths: &[&str]) -> tempfile::TempDir {
+        use std::io::Write;
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for path in paths {
+            zip.start_file(*path, zip::write::SimpleFileOptions::default()).unwrap();
+            zip.write_all(path.as_bytes()).unwrap();
+        }
+        let dir = tempfile::tempdir().unwrap();
+        extract_zip(&zip.finish().unwrap().into_inner(), dir.path()).unwrap();
+        dir
+    }
+
+    /// The layouts of popular packages.
+    #[test]
+    fn finds_the_folders_at_any_depth() {
+        for (package, expected) in [
+            // www_Day_Dream-CessilCellsCeaChells
+            (vec!["manifest.json", "BepInEx/patchers/Cells/Cells.dll"], vec!["patchers/A-B/Cells/Cells.dll", "plugins/A-B/manifest.json"]),
+            // Modpacks with settings
+            (vec!["Bepinex/config/a.cfg", "Bepinex/Config/sub/b.yml"], vec!["config/a.cfg", "config/sub/b.yml"]),
+            // ishid4-BetterArchery
+            (vec!["BetterArchery/plugins/Better.dll", "BetterArchery/plugins/recipes.json"], vec!["plugins/A-B/Better.dll", "plugins/A-B/recipes.json"]),
+            // HappyDragoon-DragoonCapes, packed with Windows paths
+            (vec!["plugins\\Capes.dll", "plugins\\Assets\\icon.png"], vec!["plugins/A-B/Assets/icon.png", "plugins/A-B/Capes.dll"]),
+            // Files that r2modman would put into one folder, where the last one wins
+            (vec!["B.dll", "Texts/English/t.json", "Texts/Turkish/t.json"], vec!["plugins/A-B/B.dll", "plugins/A-B/Texts/English/t.json", "plugins/A-B/Texts/Turkish/t.json"]),
+        ] {
+            let bepinex = tempfile::tempdir().unwrap();
+            install_mod_files(unpack(&package).path(), "A-B", bepinex.path()).unwrap();
+            assert_eq!(files(bepinex.path()), expected);
+        }
+    }
+
+    #[test]
+    fn patchers_go_off_and_away_with_their_mod() {
+        let game = tempfile::tempdir().unwrap();
+        let bepinex = game.path().join("BepInEx");
+        std::fs::create_dir_all(bepinex.join("patchers/Shared")).unwrap();
+        for old in ["Patcher.dll", "Shared/Deep.dll", "Other.dll"] {
+            std::fs::write(bepinex.join("patchers").join(old), b"from an older Macheim").unwrap();
+        }
+        install_folder("A-B", unpack(&["patchers/Patcher.dll", "patchers/Shared/Deep.dll"]).path(), game.path()).unwrap();
+        assert_eq!(files(&bepinex), ["patchers/A-B/Patcher.dll", "patchers/A-B/Shared/Deep.dll", "patchers/Other.dll"]);
+
+        let mut installed: InstalledMod = serde_json::from_value(serde_json::json!({"full_name":"A-B","author":"A","name":"B","version":"1.0.0","description":"","enabled":true,"dependencies":[],"installed_at":""})).unwrap();
+        assert!(has_files(&installed, &bepinex));
+        assert!(!toggle_mod("A-B", false, game.path()).unwrap());
+        assert_eq!(files(&bepinex.join("patchers")), ["Other.dll"]);
+        assert!(!has_files(&installed, &bepinex));
+        installed.enabled = false;
+        assert!(has_files(&installed, &bepinex));
+        assert!(toggle_mod("A-B", true, game.path()).unwrap());
+        uninstall_mod("A-B", game.path()).unwrap();
+        assert_eq!(files(&bepinex), ["patchers/Other.dll"]);
+        assert!(toggle_mod("A-B", true, game.path()).is_err());
     }
 }

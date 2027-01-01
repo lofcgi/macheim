@@ -10,66 +10,10 @@ use std::sync::Mutex;
 
 #[derive(serde::Serialize)]
 pub struct ModUpdate {
-    full_name: String,
+    pub(crate) full_name: String,
     name: String,
-    current_version: String,
-    latest_version: String,
-}
-
-fn stage_package(
-    p: &crate::models::ThunderstorePackage,
-    v: &crate::models::thunderstore::PackageVersion,
-    bytes: &[u8],
-    root: &std::path::Path,
-    enabled: bool,
-) -> AppResult<InstalledMod> {
-    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))?;
-    let mut raw = Vec::new();
-    std::io::Read::read_to_end(&mut archive.by_name("manifest.json")?, &mut raw)?;
-    let manifest = crate::models::manifest::Manifest::from_slice(&raw)?;
-    // Catalogs may add loader requirements absent from the upstream manifest.
-    // Reject archive requirements not covered by the already validated plan.
-    let covered = manifest.dependencies.iter().all(|dependency| {
-        use crate::models::thunderstore::ParsedDependency;
-        let Some(required) = ParsedDependency::parse(dependency) else {
-            return false;
-        };
-        v.dependencies.iter().any(|entry| {
-            let Some(planned) = ParsedDependency::parse(entry) else {
-                return false;
-            };
-            planned.full_name == required.full_name
-                && match (
-                    semver::Version::parse(&planned.version),
-                    semver::Version::parse(&required.version),
-                ) {
-                    (Ok(a), Ok(b)) => a >= b,
-                    _ => false,
-                }
-        })
-    });
-    if manifest.name != p.name || manifest.version_number != v.version_number || !covered {
-        return Err(AppError::Mod(
-            "Downloaded manifest does not match the selected package/version/dependencies".into(),
-        ));
-    }
-    mod_installer::uninstall_mod(&p.full_name, root)?;
-    let mut result = mod_installer::install_mod_from_bytes(
-        &p.owner,
-        &p.name,
-        &v.version_number,
-        &v.description,
-        &v.icon,
-        &v.dependencies,
-        bytes,
-        root,
-    )?;
-    if !enabled && root.join("BepInEx/plugins").join(&p.full_name).exists() {
-        mod_installer::toggle_mod(&p.full_name, false, root)?;
-    }
-    result.enabled = enabled;
-    result.source = Some(p.source);
-    Ok(result)
+    pub(crate) current_version: String,
+    pub(crate) latest_version: String,
 }
 
 async fn stage_plan<F, Fut>(
@@ -84,33 +28,89 @@ where
     Fut: std::future::Future<Output = AppResult<Vec<u8>>>,
 {
     let stage = tempfile::tempdir()?;
-    profile_manager::replace_bepinex_dirs(&root.join("BepInEx"), &stage.path().join("BepInEx"))?;
     let mut staged_profile = profile.clone();
-    for dep in plan {
+    let mut chosen = Vec::new();
+    for dep in &plan {
         let p = packages.iter().find(|p| p.full_name == dep.full_name && p.source == dep.source)
             .ok_or_else(|| AppError::Mod(format!("Missing package {}", dep.full_name)))?;
-        let v = p
-            .versions
-            .iter()
-            .find(|v| v.version_number == dep.version)
-            .ok_or_else(|| AppError::Mod(format!("Missing version {}", dep.version)))?;
-        let bytes = download(v.download_url.clone()).await?;
-        let enabled = profile
-            .mods
-            .iter()
-            .find(|m| m.full_name == dep.full_name)
-            .is_none_or(|m| m.enabled);
-        let result = stage_package(p, v, &bytes, stage.path(), enabled)?;
+        let v = p.versions.iter().find(|v| v.version_number == dep.version)
+            .ok_or_else(|| AppError::Mod(format!("Missing version {} of {}", dep.version, dep.full_name)))?;
+        chosen.push((dep, p, v));
+    }
+    // A few at a time: a big pack takes minutes one by one.
+    use futures_util::StreamExt;
+    let urls: Vec<String> = chosen.iter().map(|(_, _, v)| v.download_url.clone()).collect();
+    let mut downloads = std::pin::pin!(futures_util::stream::iter(urls).map(&download).buffered(4));
+    let named = |dep: &dependency_resolver::ResolvedDependency, e: AppError| match e {
+        AppError::Network(e) => AppError::Network(format!("{} {}: {e}", dep.full_name, dep.version)),
+        e => AppError::Mod(format!("{} {}: {e}", dep.full_name, dep.version)),
+    };
+    let archives = tempfile::tempdir()?;
+    let archive = |n: usize| archives.path().join(n.to_string());
+    for (n, (dep, ..)) in chosen.iter().enumerate() {
+        let Some(bytes) = downloads.next().await else { break };
+        std::fs::write(archive(n), bytes.map_err(|e| named(dep, e))?)?;
+    }
+    // Only now, because the downloads can take minutes: mods and settings that the user puts into
+    // the game folder meanwhile have to stay.
+    profile_manager::replace_bepinex_dirs(&root.join("BepInEx"), &stage.path().join("BepInEx"))?;
+    for (n, (dep, p, v)) in chosen.into_iter().enumerate() {
+        let bytes = std::fs::read(archive(n))?;
+        std::fs::remove_file(archive(n))?;
+        let previous = profile.mods.iter().find(|m| m.full_name == dep.full_name);
+        let enabled = previous.is_none_or(|m| m.enabled);
+        let mut result = mod_installer::stage_package(p, v, &bytes, stage.path(), enabled).map_err(|e| named(dep, e))?;
+        result.keep_version = previous.is_some_and(|m| m.keep_version);
         staged_profile.mods.retain(|m| m.full_name != dep.full_name);
         staged_profile.mods.push(result);
     }
     Ok((staged_profile, stage))
 }
 
+/// Newer catalog versions, without the mods whose version the user keeps (#22).
+pub(crate) fn available_updates(
+    mods: &[InstalledMod],
+    packages: &[crate::models::ThunderstorePackage],
+) -> Vec<ModUpdate> {
+    mods.iter()
+        .filter_map(|m| {
+            if m.keep_version
+                || m.version == "0.0.0"
+                || m.full_name == "denikson-BepInExPack_Valheim"
+            {
+                return None;
+            }
+            let p = thunderstore_client::find_package(packages, &m.full_name)?;
+            if p.is_deprecated {
+                return None;
+            }
+            let current = semver::Version::parse(&m.version).ok()?;
+            // Betas (Hexium has them) are only for people who already use one.
+            let latest = p.versions.iter().find(|v| !current.pre.is_empty() || !v.version_number.contains('-'))?;
+            let next = semver::Version::parse(&latest.version_number).ok()?;
+            (next > current).then(|| ModUpdate {
+                full_name: m.full_name.clone(),
+                name: m.name.clone(),
+                current_version: m.version.clone(),
+                latest_version: latest.version_number.clone(),
+            })
+        })
+        .collect()
+}
+
+#[derive(serde::Serialize)]
+pub struct UpdateCheck {
+    updates: Vec<ModUpdate>,
+    /// Mods whose authors go on in the other catalog.
+    moved: Vec<crate::services::catalog_selection::Moved>,
+    /// Mods that no author looks after any more.
+    unsupported: Vec<String>,
+}
+
 #[tauri::command]
 pub async fn check_mod_updates(
     state: tauri::State<'_, Mutex<AppState>>,
-) -> AppResult<Vec<ModUpdate>> {
+) -> AppResult<UpdateCheck> {
     let _operation = crate::lock_operation(&state)?;
     let name = state
         .lock()
@@ -120,33 +120,13 @@ pub async fn check_mod_updates(
     let profile = profile_manager::load_profile(&name)?;
     let all_packages = thunderstore_client::fetch_all_catalogs(true).await?;
     let packages = crate::services::catalog_selection::select_catalog(&all_packages, &profile.mods, None);
-    let updates = profile
-        .mods
-        .iter()
-        .filter_map(|m| {
-            if m.version == "0.0.0" || m.full_name == "denikson-BepInExPack_Valheim" {
-                return None;
-            }
-            let p = thunderstore_client::find_package(&packages, &m.full_name)?;
-            if p.is_deprecated {
-                return None;
-            }
-            let latest = p.versions.first()?;
-            let current = semver::Version::parse(&m.version).ok()?;
-            let next = semver::Version::parse(&latest.version_number).ok()?;
-            (next > current).then(|| ModUpdate {
-                full_name: m.full_name.clone(),
-                name: m.name.clone(),
-                current_version: m.version.clone(),
-                latest_version: latest.version_number.clone(),
-            })
-        })
-        .collect();
+    let updates = available_updates(&profile.mods, &packages);
+    let (moved, unsupported) = crate::services::catalog_selection::abandoned(&profile.mods, &all_packages);
     state
         .lock()
         .map_err(|e| AppError::Mod(e.to_string()))?
         .thunderstore_cache = Some(all_packages);
-    Ok(updates)
+    Ok(UpdateCheck { updates, moved, unsupported })
 }
 
 /// Stage the complete profile before replacing any live files. Never delete an
@@ -156,38 +136,36 @@ pub async fn change_mod_version(
     full_name: String,
     version: String,
     source: Option<crate::models::profile::CatalogSource>,
+    without_missing: Option<bool>,
     state: tauri::State<'_, Mutex<AppState>>,
 ) -> AppResult<Vec<InstalledMod>> {
-    change_versions(vec![(full_name, version)], None, source, state).await
+    change_versions(vec![(full_name, version)], None, source, false, without_missing, state).await
 }
 
 #[tauri::command]
 pub async fn update_mods(
     targets: Vec<(String, String)>,
     profile_name: String,
+    // Set when the user agreed to get these mods from the other catalog from now on.
+    move_to: Option<crate::models::profile::CatalogSource>,
+    without_missing: Option<bool>,
     state: tauri::State<'_, Mutex<AppState>>,
 ) -> AppResult<Vec<InstalledMod>> {
-    change_versions(targets, Some(profile_name), None, state).await
+    change_versions(targets, Some(profile_name), move_to, move_to.is_some(), without_missing, state).await
 }
 
 async fn change_versions(
     targets: Vec<(String, String)>,
     expected_profile: Option<String>,
     source: Option<crate::models::profile::CatalogSource>,
+    change_source: bool,
+    without_missing: Option<bool>,
     state: tauri::State<'_, Mutex<AppState>>,
 ) -> AppResult<Vec<InstalledMod>> {
     let _operation = crate::lock_operation(&state)?;
     crate::services::launcher::ensure_game_stopped()?;
     if targets.is_empty() {
         return Err(AppError::Mod("No updates selected".into()));
-    }
-    for (full_name, _) in &targets {
-        profile_manager::validate_name(full_name)?;
-        if full_name == "denikson-BepInExPack_Valheim" {
-            return Err(AppError::Mod(
-                "Use the BepInEx installer in setup; the loader is not a regular plugin.".into(),
-            ));
-        }
     }
     let (path, name, packages) = {
         let s = state.lock().map_err(|e| AppError::Mod(e.to_string()))?;
@@ -211,28 +189,178 @@ async fn change_versions(
         ));
     }
     let profile = profile_manager::load_profile(&name)?;
+    let mut planned = profile.clone();
+    if let (true, Some(source)) = (change_source, source) {
+        let names: Vec<_> = targets.iter().map(|(id, _)| id.as_str()).collect();
+        planned.mods = crate::services::catalog_selection::with_source(&profile.mods, &names, source);
+    }
     for (id, version) in &targets {
-        crate::services::catalog_selection::validate_target_source(&profile.mods, id, source)?;
+        crate::services::catalog_selection::validate_target_source(&planned.mods, id, source)?;
         // Only dependencies may fall back to the other catalog, not the mod that was asked for.
         if source.is_some_and(|source| !packages.iter().any(|p| p.full_name == *id && p.source == source && p.versions.iter().any(|v| v.version_number == *version))) {
             return Err(AppError::Mod(format!("{id} is unavailable from the selected source. Refresh the catalog.")));
         }
     }
-    let packages = crate::services::catalog_selection::select_catalog(&packages, &profile.mods, source);
-    let original = profile.clone();
-    let plan = dependency_resolver::resolve_plan(&targets, &packages, &profile.mods)?;
-    let (mut profile, stage) = stage_plan(&profile, &root, &packages, plan, |url| async move {
-        thunderstore_client::download_mod(&url).await
-    })
+    let plan = plan_versions(&planned, &packages, &targets, &[], source)?.checked(without_missing)?;
+    let profile = apply_plan(
+        &profile,
+        &root,
+        &plan.packages,
+        plan.steps,
+        &[],
+        |url| async move { thunderstore_client::download_mod_with_retry(&url).await },
+        crate::services::launcher::ensure_game_stopped,
+    )
     .await?;
+    Ok(profile.mods)
+}
+
+/// What a mod file on this Mac holds and what installing it would add.
+#[derive(serde::Serialize)]
+pub struct LocalModPreview {
+    #[serde(flatten)]
+    file: crate::services::local_mod::LocalMod,
+    /// Mods from the catalogs that it needs and that are not installed yet.
+    needs: Vec<dependency_resolver::ResolvedDependency>,
+    /// Mods that it needs and that no catalog offers any more.
+    missing: Vec<String>,
+    /// The version of the same mod that it would replace.
+    replaces: Option<String>,
+}
+
+#[tauri::command]
+pub async fn preview_local_mod(
+    path: std::path::PathBuf,
+    state: tauri::State<'_, Mutex<AppState>>,
+) -> AppResult<LocalModPreview> {
+    let file = crate::services::local_mod::read(&path)?;
+    let name = state.lock().map_err(|e| AppError::Mod(e.to_string()))?.active_profile.clone();
+    let profile = profile_manager::load_profile(&name)?;
+    let catalogs = thunderstore_client::fetch_all_catalogs(false).await?;
+    let plan = plan_file(&profile, &catalogs, &file)?;
+    let replaces = profile.mods.iter().find(|m| m.full_name == file.full_name).map(|m| m.version.clone());
+    Ok(LocalModPreview { file, needs: plan.steps, missing: plan.gaps.missing, replaces })
+}
+
+#[tauri::command]
+pub async fn install_local_mod(
+    path: std::path::PathBuf,
+    profile_name: String,
+    state: tauri::State<'_, Mutex<AppState>>,
+) -> AppResult<Vec<InstalledMod>> {
+    let catalogs = thunderstore_client::fetch_all_catalogs(false).await?;
+    let _operation = crate::lock_operation(&state)?;
     crate::services::launcher::ensure_game_stopped()?;
+    let (game, name) = {
+        let s = state.lock().map_err(|e| AppError::Mod(e.to_string()))?;
+        (s.game_path.clone().ok_or_else(|| AppError::Mod("Game path not set".into()))?, s.active_profile.clone())
+    };
+    if name != profile_name {
+        return Err(AppError::Mod("Profile changed. Open the file again.".into()));
+    }
+    let file = crate::services::local_mod::read(&path)?;
+    let profile = profile_manager::load_profile(&name)?;
+    let plan = plan_file(&profile, &catalogs, &file)?;
+    let profile = apply_plan(
+        &profile,
+        &game_detector::get_valheim_root(&game),
+        &plan.packages,
+        plan.steps,
+        &[file],
+        |url| async move { thunderstore_client::download_mod_with_retry(&url).await },
+        crate::services::launcher::ensure_game_stopped,
+    )
+    .await?;
+    Ok(profile.mods)
+}
+
+fn plan_file(
+    profile: &crate::models::Profile,
+    catalogs: &[crate::models::ThunderstorePackage],
+    file: &crate::services::local_mod::LocalMod,
+) -> AppResult<Plan> {
+    let mut with_file = profile.clone();
+    with_file.mods.retain(|m| m.full_name != file.full_name);
+    with_file.mods.push(file.as_installed());
+    plan_versions(&with_file, catalogs, &[], std::slice::from_ref(file), Some(crate::models::profile::CatalogSource::Thunderstore))
+}
+
+pub(crate) struct Plan {
+    /// The catalogs as they are, to check the downloads against.
+    pub packages: Vec<crate::models::ThunderstorePackage>,
+    pub steps: Vec<dependency_resolver::ResolvedDependency>,
+    pub gaps: crate::services::catalog_selection::Gaps,
+}
+
+impl Plan {
+    /// Mods that are no longer offered only stay out when the user agreed to that.
+    fn checked(self, without_missing: Option<bool>) -> AppResult<Self> {
+        if self.gaps.missing.is_empty() || without_missing == Some(true) {
+            return Ok(self);
+        }
+        Err(AppError::MissingDependencies(self.gaps.missing))
+    }
+}
+
+/// What installing or changing `targets` in this profile would download. Changes nothing.
+/// `preferred` is the catalog for mods that both offer and that are not installed yet.
+pub(crate) fn plan_versions(
+    profile: &crate::models::Profile,
+    catalogs: &[crate::models::ThunderstorePackage],
+    targets: &[(String, String)],
+    files: &[crate::services::local_mod::LocalMod],
+    preferred: Option<crate::models::profile::CatalogSource>,
+) -> AppResult<Plan> {
+    for (id, _) in targets {
+        profile_manager::validate_name(id)?;
+        if id == "denikson-BepInExPack_Valheim" {
+            return Err(AppError::Mod(
+                "Use the BepInEx installer in setup; the loader is not a regular plugin.".into(),
+            ));
+        }
+        crate::services::catalog_selection::validate_target_source(&profile.mods, id, None)?;
+    }
+    use crate::services::catalog_selection::{mend, select_catalog, Offered};
+    let packages = select_catalog(catalogs, &profile.mods, preferred);
+    let (mended, mods) = mend(&packages, &profile.mods, targets);
+    let steps = dependency_resolver::resolve_plan(targets, &mended, &mods)?;
+    let needed = steps.iter().filter_map(|step| {
+        packages.iter().filter(|p| p.full_name == step.full_name && p.source == step.source)
+            .flat_map(|p| &p.versions).find(|v| v.version_number == step.version)
+    }).flat_map(|v| v.dependencies.iter().map(|d| &**d)).chain(files.iter().flat_map(|f| f.dependencies.iter().map(|d| &**d)));
+    let gaps = Offered::new(&packages, &profile.mods).gaps(needed);
+    Ok(Plan { packages, steps, gaps })
+}
+
+/// Download and stage a plan, add mods from files, then replace the files in `root` (the folder that holds this
+/// profile's `BepInEx`) and save the profile. `ready` runs again right before the replacement.
+pub(crate) async fn apply_plan<F, Fut>(
+    original: &crate::models::Profile,
+    root: &std::path::Path,
+    packages: &[crate::models::ThunderstorePackage],
+    plan: Vec<dependency_resolver::ResolvedDependency>,
+    files: &[crate::services::local_mod::LocalMod],
+    download: F,
+    ready: impl Fn() -> AppResult<()>,
+) -> AppResult<crate::models::Profile>
+where
+    F: Fn(String) -> Fut,
+    Fut: std::future::Future<Output = AppResult<Vec<u8>>>,
+{
+    let (mut profile, stage) = stage_plan(original, root, packages, plan, download).await?;
+    for file in files {
+        let installed = crate::services::local_mod::stage(file, stage.path())?;
+        profile.mods.retain(|m| m.full_name != file.full_name);
+        profile.mods.push(installed);
+    }
+    ready()?;
     let recovery = tempfile::Builder::new()
         .prefix(".macheim-update-recovery-")
-        .tempdir_in(&root)?;
+        .tempdir_in(root)?;
     profile_manager::replace_bepinex_dirs(&root.join("BepInEx"), &recovery.path().join("BepInEx"))?;
     std::fs::write(
         recovery.path().join("profile.json"),
-        serde_json::to_vec_pretty(&original)?,
+        serde_json::to_vec_pretty(original)?,
     )?;
     profile_manager::replace_bepinex_dirs(&stage.path().join("BepInEx"), &root.join("BepInEx"))?;
     profile.touch();
@@ -249,13 +377,64 @@ async fn change_versions(
         }
         return Err(error);
     }
-    Ok(profile.mods)
+    Ok(profile)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::services::mod_installer::stage_package;
     use std::io::Write;
+    #[test]
+    fn the_window_knows_the_sentence_about_missing_mods() {
+        // src/lib/tauri.ts looks for it, and src/lib/tauri.test.ts has the same text.
+        let error = AppError::MissingDependencies(vec!["Team-Gone 1.0.0".into(), "Team-Lost 2.0.0".into()]);
+        let tests = include_str!("../../../src/lib/tauri.test.ts");
+        assert!(tests.contains(&error.to_string()));
+    }
+    /// Run with HOME set to a folder where Macheim saved the lists of both catalogs.
+    #[test]
+    #[ignore = "plans every package of the saved catalogs"]
+    fn every_package_can_be_planned_or_says_why() {
+        use crate::models::profile::CatalogSource::{Hexium, Thunderstore};
+        use crate::services::catalog_selection::{mend, select_catalog, Offered};
+        let (catalogs, _) = thunderstore_client::saved_catalogs().expect("no saved lists");
+        for source in [Thunderstore, Hexium] {
+            let packages = select_catalog(&catalogs, &[], Some(source));
+            let started = std::time::Instant::now();
+            let everything: Vec<_> = packages.iter().map(|p| (p.full_name.clone(), String::new())).collect();
+            let (mended, _) = mend(&packages, &[], &everything);
+            let took = started.elapsed();
+            let offered = Offered::new(&packages, &[]);
+            let listed: Vec<_> = catalogs.iter().filter(|p| p.source == source).collect();
+            let outcomes: Vec<(String, u64)> = std::thread::scope(|scope| {
+                let part = |list: &[&crate::models::ThunderstorePackage]| list.iter().map(|p| {
+                    let targets = [(p.full_name.clone(), p.versions[0].version_number.clone())];
+                    let before = dependency_resolver::resolve_plan(&targets, &packages, &[]).is_ok();
+                    let after = match dependency_resolver::resolve_plan(&targets, &mended, &[]) {
+                        Err(e) => e.to_string().split_whitespace().take(5).collect::<Vec<_>>().join(" ") + " " + &p.full_name,
+                        Ok(steps) => {
+                            let needed = steps.iter().filter_map(|s| packages.iter().filter(|p| p.full_name == s.full_name && p.source == s.source)
+                                .flat_map(|p| &p.versions).find(|v| v.version_number == s.version)).flat_map(|v| v.dependencies.iter().map(|d| &**d));
+                            let gaps = offered.gaps(needed);
+                            if !gaps.missing.is_empty() { "asks to go on without a mod".into() } else if !gaps.replaced.is_empty() { "uses a newer version".into() } else { "as written".into() }
+                        }
+                    };
+                    (format!("{} -> {after}", if before { "worked" } else { "refused" }), p.versions.iter().map(|v| v.downloads as u64).sum())
+                }).collect::<Vec<_>>();
+                let handles: Vec<_> = listed.chunks(listed.len() / 10 + 1).map(|chunk| scope.spawn(move || part(chunk))).collect();
+                handles.into_iter().flat_map(|h| h.join().unwrap()).collect()
+            });
+            let mut counts = std::collections::BTreeMap::<_, (usize, u64)>::new();
+            for (outcome, downloads) in outcomes {
+                let entry = counts.entry(outcome).or_default();
+                entry.0 += 1;
+                entry.1 += downloads;
+            }
+            println!("{source:?}: {} packages, repaired in {took:?}", listed.len());
+            counts.iter().for_each(|(outcome, (n, downloads))| println!("  {n:6} ({downloads} downloads) {outcome}"));
+        }
+    }
     #[tokio::test]
     async fn mixed_install_stages_both_origins_and_single_shared_dependency() {
         use crate::models::profile::CatalogSource::{Hexium, Thunderstore};
@@ -341,6 +520,26 @@ mod tests {
             assert_eq!(serde_json::to_vec(&profile).unwrap(), before);
         }
     }
+    #[tokio::test]
+    async fn what_the_user_adds_to_the_game_folder_during_the_download_stays() {
+        let root = tempfile::tempdir().unwrap();
+        let game = root.path().join("BepInEx");
+        std::fs::create_dir_all(game.join("config")).unwrap();
+        std::fs::write(game.join("config/a.cfg"), "Speed = 1").unwrap();
+        let packages = vec![package()];
+        let profile = crate::models::Profile::new("Test".into(), "".into());
+        let plan = dependency_resolver::resolve_plan(&[("Team-Mod".into(), "2.0.0".into())], &packages, &[]).unwrap();
+        let (_, stage) = stage_plan(&profile, root.path(), &packages, plan, |_| async {
+            std::fs::create_dir_all(game.join("plugins/ByHand")).unwrap();
+            std::fs::write(game.join("plugins/ByHand/hand.dll"), "hand").unwrap();
+            std::fs::write(game.join("config/a.cfg"), "Speed = 2").unwrap();
+            Ok(archive("Mod"))
+        }).await.unwrap();
+        let next = stage.path().join("BepInEx");
+        assert!(next.join("plugins/Team-Mod/new.dll").exists());
+        assert_eq!(std::fs::read_to_string(next.join("plugins/ByHand/hand.dll")).unwrap(), "hand");
+        assert_eq!(std::fs::read_to_string(next.join("config/a.cfg")).unwrap(), "Speed = 2");
+    }
     #[test]
     fn mismatched_manifest_dependencies_are_rejected_before_removal() {
         let root = tempfile::tempdir().unwrap();
@@ -390,6 +589,33 @@ mod tests {
         )
         .is_err());
         assert_eq!(std::fs::read(folder.join("old.dll")).unwrap(), b"original");
+    }
+    #[tokio::test]
+    async fn a_kept_version_is_not_offered_and_survives_an_explicit_version_change() {
+        let mut p = package();
+        let mut old = p.versions[0].clone();
+        old.version_number = "1.0.0".into();
+        p.versions.push(old);
+        let packages = [p];
+        let mut profile = crate::models::Profile::new("Test".into(), "".into());
+        profile.mods = vec![serde_json::from_value(serde_json::json!({"source":"thunderstore","full_name":"Team-Mod","author":"Team","name":"Mod","version":"1.0.0","description":"","enabled":true,"dependencies":[],"installed_at":""})).unwrap()];
+        let offered = available_updates(&profile.mods, &packages);
+        assert_eq!((offered.len(), offered[0].latest_version.as_str()), (1, "2.0.0"));
+        // A beta is offered only to those who use one.
+        let mut with_beta = packages.clone();
+        with_beta[0].versions.insert(0, with_beta[0].versions[0].clone());
+        with_beta[0].versions[0].version_number = "2.1.0-beta.2".into();
+        assert_eq!(available_updates(&profile.mods, &with_beta)[0].latest_version, "2.0.0");
+        profile.mods[0].version = "2.1.0-beta.1".into();
+        assert_eq!(available_updates(&profile.mods, &with_beta)[0].latest_version, "2.1.0-beta.2");
+        profile.mods[0].version = "1.0.0".into();
+        profile.mods[0].keep_version = true;
+        assert!(available_updates(&profile.mods, &packages).is_empty());
+
+        let root = tempfile::tempdir().unwrap();
+        let plan = dependency_resolver::resolve_plan(&[("Team-Mod".into(), "2.0.0".into())], &packages, &profile.mods).unwrap();
+        let (next, _stage) = stage_plan(&profile, root.path(), &packages, plan, |_| async { Ok(archive("Mod")) }).await.unwrap();
+        assert_eq!((next.mods[0].version.as_str(), next.mods[0].keep_version), ("2.0.0", true));
     }
     #[test]
     fn staged_update_preserves_config_disabled_state_and_unrelated_mods() {
@@ -471,7 +697,7 @@ mod tests {
             v.dependencies, manifest.dependencies
         );
         let root = tempfile::tempdir().unwrap();
-        let installed = stage_package(p, v, &bytes, root.path(), false).unwrap();
+        let installed = mod_installer::stage_package(p, v, &bytes, root.path(), false).unwrap();
         assert!(!installed.enabled);
         assert!(root
             .path()

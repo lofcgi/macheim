@@ -6,6 +6,8 @@ use tracing::{debug, info};
 
 use crate::error::{AppError, AppResult};
 use crate::models::thunderstore::{PackageListing, ThunderstorePackage};
+use super::download_settings::DownloadCdn;
+use reqwest::redirect::Policy;
 
 const THUNDERSTORE_INDEX_URL: &str =
     "https://thunderstore.io/c/valheim/api/v1/package-listing-index/";
@@ -50,20 +52,27 @@ fn is_cache_valid() -> bool {
 
 /// Load packages from the disk cache.
 fn load_cache() -> AppResult<Vec<ThunderstorePackage>> {
-    let cache_file = get_cache_file();
-    let content = std::fs::read_to_string(&cache_file)?;
-    let packages: Vec<ThunderstorePackage> = serde_json::from_str(&content)?;
+    let packages = read_catalog(&get_cache_file())?;
     debug!("Loaded {} packages from cache", packages.len());
     Ok(packages)
 }
 
+/// A saved catalog has almost 200 MB. Copied into memory first, that much would stay with the app
+/// for good, because macOS keeps large freed blocks for it.
+fn read_catalog(path: &std::path::Path) -> AppResult<Vec<ThunderstorePackage>> {
+    let file = std::fs::File::open(path)?;
+    // SAFETY: saved catalogs are only ever replaced by a new file, never changed in place.
+    let bytes = unsafe { memmap2::Mmap::map(&file)? };
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+fn write_catalog(path: &std::path::Path, packages: &[ThunderstorePackage]) -> AppResult<()> {
+    super::compatibility::atomic_write_with(path, |file| Ok(serde_json::to_writer(file, packages)?))
+}
+
 /// Save packages to the disk cache.
 fn save_cache(packages: &[ThunderstorePackage]) -> AppResult<()> {
-    let cache_dir = get_cache_dir();
-    std::fs::create_dir_all(&cache_dir)?;
-    let cache_file = get_cache_file();
-    let content = serde_json::to_string(packages)?;
-    super::compatibility::atomic_write(&cache_file, content.as_bytes())?;
+    write_catalog(&get_cache_file(), packages)?;
     debug!("Saved {} packages to cache", packages.len());
     Ok(())
 }
@@ -117,6 +126,23 @@ pub async fn fetch_all_catalogs(force: bool) -> AppResult<Vec<ThunderstorePackag
     Ok(a.into_iter().chain(b).collect())
 }
 
+/// Both saved catalogs whatever their age, and whether they are recent enough to do without a
+/// download. A catalog that was never saved is no reason to show half of the mods.
+pub fn saved_catalogs() -> Option<(Vec<ThunderstorePackage>, bool)> {
+    use crate::models::profile::CatalogSource;
+    let hexium = get_app_data_dir().join("cache/hexium/packages.json");
+    let recent = |path: &std::path::Path| {
+        let age = path.metadata().and_then(|m| m.modified()).ok().and_then(|time| time.elapsed().ok());
+        age.is_some_and(|age| age.as_secs() < CACHE_MAX_AGE_MINUTES as u64 * 60)
+    };
+    let mut all = load_cache().ok()?;
+    all.iter_mut().for_each(|p| p.source = CatalogSource::Thunderstore);
+    let mut other = read_catalog(&hexium).ok()?;
+    other.iter_mut().for_each(|p| p.source = CatalogSource::Hexium);
+    all.append(&mut other);
+    Some((all, recent(&get_cache_file()) && recent(&hexium)))
+}
+
 async fn fetch_catalog_data(
     source: crate::models::profile::CatalogSource,
     force: bool,
@@ -134,7 +160,7 @@ async fn fetch_catalog_data(
                     .is_ok_and(|age| age < std::time::Duration::from_secs(1800))
             })
     {
-        return decode_json(&std::fs::read(cache)?);
+        return read_catalog(&cache);
     }
     let packages = tokio::time::timeout(
         std::time::Duration::from_secs(180),
@@ -142,17 +168,18 @@ async fn fetch_catalog_data(
     )
     .await
     .map_err(|_| AppError::Network("Hexium catalog timed out. Please retry.".into()))??;
-    if let Err(e) = super::compatibility::atomic_write(&cache, &serde_json::to_vec(&packages)?) {
+    if let Err(e) = write_catalog(&cache, &packages) {
         tracing::warn!("Could not save Hexium catalog cache: {e}");
     }
     Ok(packages)
 }
 
-fn http_client() -> AppResult<reqwest::Client> {
+fn http_client(redirect: Policy) -> AppResult<reqwest::Client> {
     reqwest::Client::builder()
         .user_agent(concat!("Macheim/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(std::time::Duration::from_secs(15))
         .timeout(std::time::Duration::from_secs(60))
+        .redirect(redirect)
         .build()
         .map_err(|e| AppError::Network(e.to_string()))
 }
@@ -182,27 +209,77 @@ fn decode_json<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> AppResult<T> {
     })
 }
 
+/// Get a file and follow redirects here, so that the Thunderstore server chosen in Settings also
+/// applies to them. The client must not follow redirects by itself.
+async fn get(client: &reqwest::Client, url: &str, cdn: DownloadCdn) -> AppResult<reqwest::Response> {
+    let mut url = reqwest::Url::parse(url).map_err(|e| AppError::Network(e.to_string()))?;
+    for _ in 0..10 {
+        url = super::download_settings::rewrite(&url, cdn)?;
+        if url.scheme() != "https" {
+            return Err(AppError::Network("Refusing a download without HTTPS.".into()));
+        }
+        let host = url.host_str().unwrap_or("the server").to_owned();
+        let response = client.get(url.clone()).send().await
+            .map_err(|e| blocked(&host, &format!("did not answer: {}", reason(&e))))?;
+        if response.status().is_success() {
+            return Ok(response);
+        }
+        if !response.status().is_redirection() {
+            return Err(blocked(&host, &format!("answered {}", response.status())));
+        }
+        let location = response.headers().get(reqwest::header::LOCATION).and_then(|l| l.to_str().ok())
+            .ok_or_else(|| AppError::Network(format!("{host} sent a redirect without an address.")))?;
+        url = url.join(location).map_err(|e| AppError::Network(e.to_string()))?;
+    }
+    Err(AppError::Network("Too many redirects.".into()))
+}
+
+/// The innermost cause, such as "connection refused", instead of "error sending request".
+fn reason(error: &reqwest::Error) -> String {
+    let mut cause: &dyn std::error::Error = error;
+    while let Some(next) = cause.source() {
+        cause = next;
+    }
+    if error.is_timeout() { "it took too long".into() } else { cause.to_string() }
+}
+
+/// Security programs and network filters often block one of Thunderstore's servers. Another one is
+/// never used without the user's choice.
+fn blocked(host: &str, what: &str) -> AppError {
+    let help = if host.ends_with(".thunderstore.io") {
+        "If only this server is blocked, for example by a security program, choose another Thunderstore server in Settings and try again."
+    } else {
+        "Check the connection and try again."
+    };
+    AppError::Network(format!("{host} {what}. {help} Do not turn off your security software."))
+}
+
+/// Filters and Wi-Fi login pages answer with a web page of their own.
+fn replaced(host: &str) -> AppError {
+    blocked(host, "sent something else than the file. A security program, a network filter or a Wi-Fi login page may have replaced it")
+}
+
 async fn get_json<T: serde::de::DeserializeOwned>(
     client: &reqwest::Client,
     url: &str,
+    cdn: DownloadCdn,
 ) -> AppResult<T> {
-    let response = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|e| AppError::Network(format!("Could not contact package server: {e}")))?
-        .error_for_status()
-        .map_err(|e| AppError::Network(format!("Package server rejected request: {e}")))?;
+    let response = get(client, url, cdn).await?;
+    let host = response.url().host_str().unwrap_or("The server").to_owned();
     let bytes = response.bytes().await.map_err(|e| {
-        AppError::Network(format!("Catalog download interrupted: {e}. Please retry."))
+        AppError::Network(format!("Catalog download interrupted: {}. Please retry.", reason(&e)))
     })?;
+    if bytes.trim_ascii_start().starts_with(b"<") {
+        return Err(replaced(&host));
+    }
     decode_json(&bytes)
 }
 
 async fn fetch_index(index: &str) -> AppResult<Vec<ThunderstorePackage>> {
     use futures_util::{stream, StreamExt, TryStreamExt};
-    let client = http_client()?;
-    let urls: Vec<String> = get_json(&client, index).await?;
+    let client = http_client(Policy::none())?;
+    let cdn = super::download_settings::load()?;
+    let urls: Vec<String> = get_json(&client, index, cdn).await?;
     if urls.is_empty() || urls.len() > 256 {
         return Err(AppError::Network("Invalid catalog index size".into()));
     }
@@ -220,7 +297,7 @@ async fn fetch_index(index: &str) -> AppResult<Vec<ThunderstorePackage>> {
     let chunks: Vec<Vec<ThunderstorePackage>> = stream::iter(urls)
         .map(|url| {
             let client = &client;
-            async move { get_json(client, &url).await }
+            async move { get_json(client, &url, cdn).await }
         })
         .buffered(4)
         .try_collect()
@@ -248,8 +325,9 @@ pub async fn fetch_bepinex_package() -> AppResult<ThunderstorePackage> {
         latest: crate::models::thunderstore::PackageVersion,
     }
     let p: Response = get_json(
-        &http_client()?,
+        &http_client(Policy::none())?,
         "https://thunderstore.io/api/experimental/package/denikson/BepInExPack_Valheim/",
+        super::download_settings::load()?,
     )
     .await?;
     Ok(ThunderstorePackage {
@@ -312,6 +390,110 @@ pub async fn download_mod(download_url: &str) -> AppResult<Vec<u8>> {
     download_mod_with_progress(download_url, None).await
 }
 
+/// For long lists, where one dropped connection should not end the whole import.
+pub async fn download_mod_with_retry(download_url: &str) -> AppResult<Vec<u8>> {
+    let mut wait = std::time::Duration::from_secs(1);
+    for _ in 0..2 {
+        match download_mod(download_url).await {
+            Err(AppError::Network(error)) => debug!("Retrying a download: {error}"),
+            result => return result,
+        }
+        tokio::time::sleep(wait).await;
+        wait *= 3;
+    }
+    download_mod(download_url).await
+}
+
+/// The readme or changelog page of one version, if its author wrote one.
+pub async fn fetch_package_text(package: &ThunderstorePackage, version: &str, page: &str) -> AppResult<Option<String>> {
+    #[derive(serde::Deserialize)]
+    struct Page {
+        markdown: Option<String>,
+    }
+    let host = match package.source {
+        crate::models::profile::CatalogSource::Thunderstore => "thunderstore.io",
+        crate::models::profile::CatalogSource::Hexium => "valheim.hexium.gg",
+    };
+    let mut url = reqwest::Url::parse(&format!("https://{host}/api/experimental/package/"))
+        .map_err(|e| AppError::Network(e.to_string()))?;
+    if let Ok(mut path) = url.path_segments_mut() {
+        path.pop_if_empty().extend([&package.owner, &package.name, version, page, ""]);
+    }
+    let response = http_client(Policy::default())?.get(url).send().await
+        .map_err(|e| AppError::Network(format!("Could not load the {page}: {e}")))?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    let response = response.error_for_status()
+        .map_err(|e| AppError::Network(format!("Could not load the {page}: {e}")))?;
+    let bytes = response.bytes().await
+        .map_err(|e| AppError::Network(format!("Could not load the {page}: {e}")))?;
+    Ok(decode_json::<Page>(&bytes)?.markdown.filter(|text| !text.trim().is_empty()))
+}
+
+/// Upload a shared profile to Thunderstore, which answers with a code. Anyone who has the code
+/// can read everything in it.
+pub async fn create_profile_code(body: String) -> AppResult<String> {
+    upload_profile("https://thunderstore.io", body).await
+}
+
+async fn upload_profile(server: &str, body: String) -> AppResult<String> {
+    #[derive(serde::Deserialize)]
+    struct Created {
+        key: String,
+    }
+    let response = http_client(Policy::default())?
+        .post(format!("{server}/api/experimental/legacyprofile/create/"))
+        .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+        .body(body)
+        .send()
+        .await
+        .map_err(|e| AppError::Network(format!("Could not upload the profile: {e}")))?;
+    match response.status() {
+        reqwest::StatusCode::PAYLOAD_TOO_LARGE => return Err(AppError::Profile("Thunderstore doesn't take a profile this large. Leave out some settings, or save a file instead.".into())),
+        reqwest::StatusCode::TOO_MANY_REQUESTS => return Err(AppError::Network("Thunderstore got too many codes in a short time. Wait a few minutes and try again.".into())),
+        _ => {}
+    }
+    let response = response.error_for_status()
+        .map_err(|e| AppError::Network(format!("Thunderstore did not make a code: {e}")))?;
+    let created: Created = response.json().await
+        .map_err(|e| AppError::Network(format!("Thunderstore did not make a code: {e}")))?;
+    if !super::profile_share::is_code(&created.key) {
+        return Err(AppError::Network("Thunderstore answered with something that is not a code.".into()));
+    }
+    Ok(created.key)
+}
+
+/// Look up a profile code made by r2modman, Thunderstore Mod Manager or Gale.
+pub async fn fetch_profile_code(code: &str) -> AppResult<String> {
+    use futures_util::StreamExt;
+    const MAX_BODY: usize = 40 * 1024 * 1024;
+    if !super::profile_share::is_code(code) {
+        return Err(AppError::Profile("A profile code looks like 01234567-89ab-cdef-0123-456789abcdef.".into()));
+    }
+    let client = http_client(Policy::default())?;
+    for host in ["thunderstore.io", "hexium.gg"] {
+        let url = format!("https://{host}/api/experimental/legacyprofile/get/{code}/");
+        let response = client.get(url).send().await
+            .map_err(|e| AppError::Network(format!("Could not look up the code: {e}")))?;
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            continue;
+        }
+        let response = response.error_for_status()
+            .map_err(|e| AppError::Network(format!("Could not look up the code: {e}")))?;
+        let mut body = Vec::new();
+        let mut stream = response.bytes_stream();
+        while let Some(chunk) = stream.next().await {
+            body.extend_from_slice(&chunk.map_err(|e| AppError::Network(format!("Download interrupted: {e}")))?);
+            if body.len() > MAX_BODY {
+                return Err(AppError::Network("The shared profile is too large.".into()));
+            }
+        }
+        return String::from_utf8(body).map_err(|_| AppError::Profile("The code does not lead to a mod profile.".into()));
+    }
+    Err(AppError::Profile("No profile was found for this code. It may have expired, or it has a typo.".into()))
+}
+
 /// Progress callback type: (downloaded_bytes, total_bytes_option)
 pub type ProgressFn = Box<dyn Fn(u64, Option<u64>) + Send>;
 
@@ -325,45 +507,19 @@ pub async fn download_mod_with_progress(
     download_from_cdn(download_url, progress, cdn).await
 }
 
-async fn download_from_cdn(download_url: &str, progress: Option<ProgressFn>, cdn: super::download_settings::DownloadCdn) -> AppResult<Vec<u8>> {
+async fn download_from_cdn(download_url: &str, progress: Option<ProgressFn>, cdn: DownloadCdn) -> AppResult<Vec<u8>> {
 
     let client = reqwest::Client::builder()
         .user_agent(concat!("Macheim/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(std::time::Duration::from_secs(30))
-        .redirect(reqwest::redirect::Policy::none())
+        .redirect(Policy::none())
         // No overall timeout - large mods can be 200MB+
         .build()
         .map_err(|e| AppError::Network(format!("Failed to create HTTP client: {}", e)))?;
 
-    let response = tokio::time::timeout(
-        std::time::Duration::from_secs(45),
-        async {
-            let mut url = reqwest::Url::parse(download_url).map_err(|e| AppError::Network(e.to_string()))?;
-            for _ in 0..10 {
-                url = super::download_settings::rewrite(&url, cdn)?;
-                if url.scheme() != "https" { return Err(AppError::Network("Refusing a non-HTTPS package download".into())); }
-                let response = client.get(url.clone()).send().await.map_err(|e| AppError::Network(format!("Download from {} failed: {e}. Try an explicit Thunderstore CDN in Settings; do not disable security software.", url.host_str().unwrap_or("unknown host"))))?;
-                if !response.status().is_redirection() { return Ok(response); }
-                let location = response.headers().get(reqwest::header::LOCATION)
-                    .ok_or_else(|| AppError::Network("Download redirect has no Location".into()))?
-                    .to_str().map_err(|e| AppError::Network(e.to_string()))?;
-                url = url.join(location).map_err(|e| AppError::Network(e.to_string()))?;
-            }
-            Err(AppError::Network("Too many download redirects".into()))
-        },
-    )
-    .await
-    .map_err(|_| {
-        AppError::Network("Download server did not respond within 45 seconds. Please retry.".into())
-    })?
-    ?;
-
-    if !response.status().is_success() {
-        return Err(AppError::Network(format!(
-            "Download returned status: {}",
-            response.status()
-        )));
-    }
+    let response = tokio::time::timeout(std::time::Duration::from_secs(45), get(&client, download_url, cdn)).await
+        .map_err(|_| AppError::Network("The download server did not answer within 45 seconds. If this keeps happening, choose another Thunderstore server in Settings.".into()))??;
+    let host = response.url().host_str().unwrap_or("The server").to_owned();
 
     let total_size = response.content_length();
 
@@ -375,7 +531,7 @@ async fn download_from_cdn(download_url: &str, progress: Option<ProgressFn>, cdn
     use futures_util::StreamExt;
     while let Some(chunk) = tokio::time::timeout(std::time::Duration::from_secs(45), stream.next()).await
         .map_err(|_| AppError::Network("Download stalled for 45 seconds. Please retry; do not disable your security software.".into()))? {
-        let chunk = chunk.map_err(|e| AppError::Network(format!("Download stream error: {}", e)))?;
+        let chunk = chunk.map_err(|e| AppError::Network(format!("Download from {host} was interrupted: {}", reason(&e))))?;
         bytes.extend_from_slice(&chunk);
         if let Some(ref cb) = progress {
             cb(bytes.len() as u64, total_size);
@@ -383,11 +539,63 @@ async fn download_from_cdn(download_url: &str, progress: Option<ProgressFn>, cdn
     }
 
     info!("Downloaded {} bytes", bytes.len());
+    if !bytes.starts_with(b"PK") {
+        return Err(replaced(&host));
+    }
     Ok(bytes)
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_saved_catalog_survives_being_replaced_while_it_is_read() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("cache/packages.json");
+        assert!(super::read_catalog(&path).is_err());
+        super::write_catalog(&path, &[]).unwrap();
+        assert!(super::read_catalog(&path).unwrap().is_empty());
+        let file = std::fs::File::open(&path).unwrap();
+        let mapped = unsafe { memmap2::Mmap::map(&file).unwrap() };
+        super::super::compatibility::atomic_write(&path, b"").unwrap();
+        assert_eq!(&mapped[..], b"[]");
+        // An empty or cut off file is an error and not a crash, so the catalog is downloaded again.
+        assert!(super::read_catalog(&path).is_err());
+    }
+
+    #[tokio::test]
+    async fn uploads_a_profile_the_way_r2modman_does() {
+        use std::io::{Read, Write};
+        for (status, answer, expected) in [
+            ("200 OK", r#"{"key":"01234567-89ab-cdef-0123-456789abcdef"}"#, Ok("01234567-89ab-cdef-0123-456789abcdef")),
+            ("200 OK", r#"{"key":"<script>"}"#, Err("not a code")),
+            ("413 Payload Too Large", "", Err("this large")),
+            ("429 Too Many Requests", "", Err("too many")),
+            ("500 Internal Server Error", "", Err("did not make a code")),
+        ] {
+            let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let address = format!("http://{}", server.local_addr().unwrap());
+            let request = std::thread::spawn(move || {
+                let (mut stream, _) = server.accept().unwrap();
+                let mut request = Vec::new();
+                let mut part = [0; 4096];
+                while !request.ends_with(b"AAAA") {
+                    let n = stream.read(&mut part).unwrap();
+                    request.extend_from_slice(&part[..n]);
+                }
+                write!(stream, "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}", answer.len()).unwrap();
+                String::from_utf8(request).unwrap().to_lowercase()
+            });
+            let result = upload_profile(&address, "#r2modman\nAAAA".into()).await;
+            match expected {
+                Ok(code) => assert_eq!(result.unwrap(), code),
+                Err(part) => assert!(result.unwrap_err().to_string().contains(part), "{part}"),
+            }
+            let request = request.join().unwrap();
+            assert!(request.starts_with("post /api/experimental/legacyprofile/create/ http/1.1"));
+            assert!(request.contains("content-type: application/octet-stream"));
+        }
+    }
+
     use super::*;
     use std::io::Write;
     #[tokio::test]

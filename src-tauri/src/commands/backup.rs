@@ -45,8 +45,9 @@ pub async fn list_backups(_state: tauri::State<'_, Mutex<AppState>>) -> AppResul
 #[tauri::command]
 pub async fn restore_backup(
     filename: String,
-    _state: tauri::State<'_, Mutex<AppState>>,
+    state: tauri::State<'_, Mutex<AppState>>,
 ) -> AppResult<Profile> {
     info!("Command: restore_backup({})", filename);
+    let _operation = crate::lock_operation(&state)?;
     backup_manager::restore_backup(&filename)
 }

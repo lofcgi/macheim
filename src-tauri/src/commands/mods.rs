@@ -29,11 +29,12 @@ pub async fn install_mod(
     full_name: String,
     version: Option<String>,
     source: Option<crate::models::profile::CatalogSource>,
+    without_missing: Option<bool>,
     state: tauri::State<'_, Mutex<AppState>>,
     _app: tauri::AppHandle,
 ) -> AppResult<Vec<InstalledMod>> {
     let version = version.ok_or_else(|| AppError::Mod("Select a package version first".into()))?;
-    super::updates::change_mod_version(full_name, version, source, state).await
+    super::updates::change_mod_version(full_name, version, source, without_missing, state).await
 }
 
 /// Uninstall a mod.
@@ -97,6 +98,23 @@ pub async fn toggle_mod(
     Ok(result)
 }
 
+/// Keep a mod at its installed version: update checks and Update all leave it out.
+#[tauri::command]
+pub async fn set_keep_version(
+    full_name: String,
+    keep: bool,
+    state: tauri::State<'_, Mutex<AppState>>,
+) -> AppResult<()> {
+    info!("Command: set_keep_version({full_name}, keep={keep})");
+    let _operation = crate::lock_operation(&state)?;
+    let active_profile = state
+        .lock()
+        .map_err(|e| AppError::Mod(format!("Failed to lock state: {}", e)))?
+        .active_profile
+        .clone();
+    profile_manager::set_keep_version(&active_profile, &full_name, keep)
+}
+
 /// Get list of installed mods for the active profile.
 #[tauri::command]
 pub async fn get_installed_mods(
@@ -119,11 +137,12 @@ pub async fn install_modpack(
     full_name: String,
     version: String,
     source: Option<crate::models::profile::CatalogSource>,
+    without_missing: Option<bool>,
     state: tauri::State<'_, Mutex<AppState>>,
     app: tauri::AppHandle,
 ) -> AppResult<Vec<InstalledMod>> {
     info!("Command: install_modpack({})", full_name);
-    install_mod(full_name, Some(version), source, state, app).await
+    install_mod(full_name, Some(version), source, without_missing, state, app).await
 }
 
 /// Sync mods: ensure all profile mods exist in the game directory,
@@ -186,8 +205,7 @@ pub async fn sync_mods(
             if !m.enabled || m.full_name == "denikson-BepInExPack_Valheim" {
                 return false;
             } // Sync must not re-enable disabled mods.
-            let mod_dir = plugins_dir.join(&m.full_name);
-            !mod_dir.exists() || dir_is_empty(&mod_dir)
+            !mod_installer::has_files(m, &game_root.join("BepInEx"))
         })
         .collect();
 
@@ -320,15 +338,6 @@ pub async fn sync_mods(
     Ok(result)
 }
 
-fn dir_is_empty(path: &std::path::Path) -> bool {
-    if path.is_file() {
-        return false;
-    }
-    match std::fs::read_dir(path) {
-        Ok(mut entries) => entries.next().is_none(),
-        Err(_) => true,
-    }
-}
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct SyncResult {
@@ -378,7 +387,7 @@ pub async fn list_unmanaged_mods(
     Ok(unmanaged)
 }
 
-fn emit_progress(
+pub(super) fn emit_progress(
     app: &tauri::AppHandle,
     stage: &str,
     mod_name: &str,
