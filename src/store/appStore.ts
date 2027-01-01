@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { Page, GameStatus, Toast } from "../lib/types";
+import { CANCELLED } from "../lib/cancelled";
 
 interface AppState {
   currentPage: Page;
@@ -36,9 +37,11 @@ export const useAppStore = create<AppState>((set) => ({
   addToast: (toast) => {
     const id = `toast-${++toastCounter}`;
     set((state) => ({
-      toasts: [...state.toasts, { ...toast, id }],
+      toasts: [...state.toasts.filter((t) => t.type !== toast.type || t.message !== toast.message), { ...toast, id }],
     }));
-    const duration = toast.duration ?? 4000;
+    // An error says what to do next, so it stays until it is closed.
+    const stays = toast.type === "error" && !toast.message.endsWith(CANCELLED);
+    const duration = toast.duration ?? (stays ? 0 : 4000);
     if (duration > 0) {
       setTimeout(() => {
         set((state) => ({

@@ -109,7 +109,7 @@ enum Command {
         #[arg(long)]
         list: bool,
     },
-    /// Start Valheim with the active profile, without Rosetta where that works
+    /// Start Valheim with the active profile, without Rosetta where that works. It starts at once, without --yes
     Play {
         /// Run the Intel build of the game through Rosetta, for mods that need it
         #[arg(long, conflicts_with = "vanilla")]

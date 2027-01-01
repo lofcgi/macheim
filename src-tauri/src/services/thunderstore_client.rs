@@ -1,5 +1,6 @@
 use std::io::Read;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use tracing::{debug, info};
@@ -7,6 +8,7 @@ use tracing::{debug, info};
 use crate::error::{AppError, AppResult};
 use crate::models::thunderstore::{PackageListing, ThunderstorePackage};
 use super::download_settings::DownloadCdn;
+use reqwest::header::{ACCEPT_RANGES, CONTENT_RANGE, ETAG, IF_RANGE, RANGE};
 use reqwest::redirect::Policy;
 
 const THUNDERSTORE_INDEX_URL: &str =
@@ -211,7 +213,8 @@ fn decode_json<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> AppResult<T> {
 
 /// Get a file and follow redirects here, so that the Thunderstore server chosen in Settings also
 /// applies to them. The client must not follow redirects by itself.
-async fn get(client: &reqwest::Client, url: &str, cdn: DownloadCdn) -> AppResult<reqwest::Response> {
+/// `rest` asks for what follows after that many bytes of the file with that ETag.
+async fn get(client: &reqwest::Client, url: &str, cdn: DownloadCdn, rest: Option<&(usize, String)>) -> AppResult<reqwest::Response> {
     let mut url = reqwest::Url::parse(url).map_err(|e| AppError::Network(e.to_string()))?;
     for _ in 0..10 {
         url = super::download_settings::rewrite(&url, cdn)?;
@@ -219,7 +222,11 @@ async fn get(client: &reqwest::Client, url: &str, cdn: DownloadCdn) -> AppResult
             return Err(AppError::Network("Refusing a download without HTTPS.".into()));
         }
         let host = url.host_str().unwrap_or("the server").to_owned();
-        let response = client.get(url.clone()).send().await
+        let mut request = client.get(url.clone());
+        if let Some((from, etag)) = rest {
+            request = request.header(RANGE, format!("bytes={from}-")).header(IF_RANGE, etag);
+        }
+        let response = request.send().await
             .map_err(|e| blocked(&host, &format!("did not answer: {}", reason(&e))))?;
         if response.status().is_success() {
             return Ok(response);
@@ -264,7 +271,7 @@ async fn get_json<T: serde::de::DeserializeOwned>(
     url: &str,
     cdn: DownloadCdn,
 ) -> AppResult<T> {
-    let response = get(client, url, cdn).await?;
+    let response = get(client, url, cdn, None).await?;
     let host = response.url().host_str().unwrap_or("The server").to_owned();
     let bytes = response.bytes().await.map_err(|e| {
         AppError::Network(format!("Catalog download interrupted: {}. Please retry.", reason(&e)))
@@ -507,42 +514,106 @@ pub async fn download_mod_with_progress(
     download_from_cdn(download_url, progress, cdn).await
 }
 
+/// Thunderstore's servers sometimes send a file at a crawl over one connection, for many minutes,
+/// while a new connection gets the same file at full speed. A slow download therefore goes on over
+/// a new one. It keeps what it has, so on a slow line this costs no more than a few requests.
+#[derive(Clone, Copy)]
+struct Patience {
+    look_every: Duration,
+    /// Fewer bytes than this in that time are slow.
+    slow: usize,
+    /// How often in a row a new connection is tried. After that the download takes the time it needs.
+    reconnects: u32,
+    /// Without any data for this long, the download fails.
+    silence: Duration,
+}
+
+const PATIENCE: Patience = Patience {
+    look_every: Duration::from_secs(10),
+    slow: 2_000_000,
+    reconnects: 3,
+    silence: Duration::from_secs(45),
+};
+
 async fn download_from_cdn(download_url: &str, progress: Option<ProgressFn>, cdn: DownloadCdn) -> AppResult<Vec<u8>> {
-
-    let client = reqwest::Client::builder()
-        .user_agent(concat!("Macheim/", env!("CARGO_PKG_VERSION")))
-        .connect_timeout(std::time::Duration::from_secs(30))
-        .redirect(Policy::none())
-        // No overall timeout - large mods can be 200MB+
-        .build()
-        .map_err(|e| AppError::Network(format!("Failed to create HTTP client: {}", e)))?;
-
-    let response = tokio::time::timeout(std::time::Duration::from_secs(45), get(&client, download_url, cdn)).await
-        .map_err(|_| AppError::Network("The download server did not answer within 45 seconds. If this keeps happening, choose another Thunderstore server in Settings.".into()))??;
-    let host = response.url().host_str().unwrap_or("The server").to_owned();
-
-    let total_size = response.content_length();
-
-    // Stream the response body
-    let mut bytes =
-        Vec::with_capacity(total_size.unwrap_or(1024 * 1024).min(8 * 1024 * 1024) as usize);
-    let mut stream = response.bytes_stream();
-
-    use futures_util::StreamExt;
-    while let Some(chunk) = tokio::time::timeout(std::time::Duration::from_secs(45), stream.next()).await
-        .map_err(|_| AppError::Network("Download stalled for 45 seconds. Please retry; do not disable your security software.".into()))? {
-        let chunk = chunk.map_err(|e| AppError::Network(format!("Download from {host} was interrupted: {}", reason(&e))))?;
-        bytes.extend_from_slice(&chunk);
-        if let Some(ref cb) = progress {
-            cb(bytes.len() as u64, total_size);
-        }
-    }
-
+    let open = |rest: Option<(usize, String)>| async move {
+        // A client of its own, because a shared one would use the slow connection again.
+        let client = reqwest::Client::builder()
+            .user_agent(concat!("Macheim/", env!("CARGO_PKG_VERSION")))
+            .connect_timeout(Duration::from_secs(30))
+            .redirect(Policy::none())
+            // No overall timeout - large mods can be 200MB+
+            .build()
+            .map_err(|e| AppError::Network(format!("Failed to create HTTP client: {}", e)))?;
+        tokio::time::timeout(Duration::from_secs(45), get(&client, download_url, cdn, rest.as_ref())).await
+            .map_err(|_| AppError::Network("The download server did not answer within 45 seconds. If this keeps happening, choose another Thunderstore server in Settings.".into()))?
+    };
+    let (bytes, host) = receive(open, progress, PATIENCE).await?;
     info!("Downloaded {} bytes", bytes.len());
     if !bytes.starts_with(b"PK") {
         return Err(replaced(&host));
     }
     Ok(bytes)
+}
+
+/// The whole file, and the server it came from.
+async fn receive<F, Fut>(open: F, progress: Option<ProgressFn>, patience: Patience) -> AppResult<(Vec<u8>, String)>
+where
+    F: Fn(Option<(usize, String)>) -> Fut,
+    Fut: std::future::Future<Output = AppResult<reqwest::Response>>,
+{
+    use futures_util::StreamExt;
+    let response = open(None).await?;
+    let host = response.url().host_str().unwrap_or("The server").to_owned();
+    let total_size = response.content_length();
+    let header = |name| response.headers().get(name).and_then(|v| v.to_str().ok());
+    // Only a strong ETag makes sure that the rest belongs to the same file.
+    let etag = header(ETAG)
+        .filter(|etag| etag.starts_with('"') && header(ACCEPT_RANGES) == Some("bytes") && total_size.is_some())
+        .map(str::to_owned);
+
+    let mut bytes =
+        Vec::with_capacity(total_size.unwrap_or(1024 * 1024).min(8 * 1024 * 1024) as usize);
+    let mut stream = Box::pin(response.bytes_stream());
+    let mut reconnects = if etag.is_some() { patience.reconnects } else { 0 };
+    let (mut looked, mut had) = (Instant::now(), 0);
+    loop {
+        let wait = if reconnects > 0 { patience.look_every.saturating_sub(looked.elapsed()) } else { patience.silence };
+        match tokio::time::timeout(wait, stream.next()).await {
+            Ok(None) => break,
+            Ok(Some(chunk)) => {
+                let chunk = chunk.map_err(|e| AppError::Network(format!("Download from {host} was interrupted: {}", reason(&e))))?;
+                bytes.extend_from_slice(&chunk);
+                if let Some(ref cb) = progress {
+                    cb(bytes.len() as u64, total_size);
+                }
+            }
+            Err(_) if reconnects == 0 => {
+                return Err(AppError::Network("Download stalled for 45 seconds. Please retry; do not disable your security software.".into()));
+            }
+            Err(_) => {}
+        }
+        if reconnects == 0 || looked.elapsed() < patience.look_every {
+            continue;
+        }
+        if bytes.len() - had >= patience.slow {
+            reconnects = patience.reconnects;
+        } else if let Some(etag) = &etag {
+            reconnects -= 1;
+            debug!("{host} sent {} bytes in {:?}; going on over a new connection", bytes.len() - had, looked.elapsed());
+            let rest = format!("bytes {}-", bytes.len());
+            // Anything else than exactly the rest is ignored, and the slow connection goes on.
+            if let Ok(next) = open(Some((bytes.len(), etag.clone()))).await {
+                let range = next.headers().get(CONTENT_RANGE).and_then(|v| v.to_str().ok()).unwrap_or_default();
+                let total = range.rsplit('/').next().and_then(|t| t.parse().ok());
+                if next.status() == reqwest::StatusCode::PARTIAL_CONTENT && range.starts_with(&rest) && total == total_size {
+                    stream = Box::pin(next.bytes_stream());
+                }
+            }
+        }
+        (looked, had) = (Instant::now(), bytes.len());
+    }
+    Ok((bytes, host))
 }
 
 #[cfg(test)]
@@ -598,6 +669,65 @@ mod tests {
 
     use super::*;
     use std::io::Write;
+
+    #[tokio::test]
+    async fn a_slow_download_goes_on_over_a_new_connection() {
+        let file: Vec<u8> = (0..60_000u32).flat_map(|n| n.to_le_bytes()).collect();
+        // What the server does with the request for the rest, and how many connections it sees.
+        for (etag, rest, connections) in [
+            ("ETag: \"one\"\r\n", "206 Partial Content", 2),
+            // The file changed, or the server can't do it: the first connection has to finish.
+            ("ETag: \"one\"\r\n", "200 OK", 4),
+            ("ETag: \"one\"\r\n", "500 Internal Server Error", 4),
+            ("", "206 Partial Content", 1),
+            ("ETag: W/\"one\"\r\n", "206 Partial Content", 1),
+        ] {
+            let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}/mod.zip", server.local_addr().unwrap());
+            let (content, seen) = (file.clone(), std::sync::Arc::new(std::sync::Mutex::new(Vec::new())));
+            let requests = seen.clone();
+            std::thread::spawn(move || {
+                for stream in server.incoming() {
+                    let (mut stream, content, requests) = (stream.unwrap(), content.clone(), requests.clone());
+                    std::thread::spawn(move || {
+                        let mut request = Vec::new();
+                        let mut part = [0; 4096];
+                        while !request.ends_with(b"\r\n\r\n") {
+                            let n = stream.read(&mut part).unwrap();
+                            request.extend_from_slice(&part[..n]);
+                        }
+                        let request = String::from_utf8(request).unwrap().to_lowercase();
+                        requests.lock().unwrap().push(request.clone());
+                        let Some(from) = request.split("range: bytes=").nth(1).and_then(|r| r.split('-').next()).map(|n| n.parse::<usize>().unwrap()) else {
+                            write!(stream, "HTTP/1.1 200 OK\r\n{etag}Accept-Ranges: bytes\r\nContent-Length: {}\r\n\r\n", content.len()).unwrap();
+                            // At least 600 milliseconds at a crawl, then the rest
+                            for n in 0..10 {
+                                if stream.write_all(&content[n * 10..n * 10 + 10]).is_err() { return; }
+                                std::thread::sleep(Duration::from_millis(60));
+                            }
+                            let _ = stream.write_all(&content[100..]);
+                            return;
+                        };
+                        assert!(request.contains("if-range: \"one\""));
+                        let body = if rest.starts_with("206") { &content[from..] } else { &content[..] };
+                        let _ = write!(stream, "HTTP/1.1 {rest}\r\nContent-Range: bytes {from}-{}/{}\r\nContent-Length: {}\r\n\r\n", content.len() - 1, content.len(), body.len());
+                        let _ = stream.write_all(body);
+                    });
+                }
+            });
+            let open = |rest: Option<(usize, String)>| {
+                let mut request = reqwest::Client::new().get(&url);
+                if let Some((from, etag)) = rest {
+                    request = request.header(RANGE, format!("bytes={from}-")).header(IF_RANGE, etag);
+                }
+                async move { Ok(request.send().await.unwrap()) }
+            };
+            let patience = Patience { look_every: Duration::from_millis(150), slow: 1000, reconnects: 3, silence: Duration::from_secs(5) };
+            let (bytes, _) = receive(open, None, patience).await.unwrap();
+            assert!(bytes == file, "{etag}{rest}: {} bytes", bytes.len());
+            assert_eq!(seen.lock().unwrap().len(), connections, "{etag}{rest}");
+        }
+    }
     #[tokio::test]
     #[ignore = "live CDN download comparison; no package is installed or executed"]
     async fn live_explicit_cdn_downloads_match() {

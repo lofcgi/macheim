@@ -209,6 +209,75 @@ pub fn resolve_dependencies(
     )
 }
 
+/// An installed mod that is too old for a change, while the user keeps its version.
+#[derive(Debug)]
+pub struct Kept {
+    pub full_name: String,
+    pub version: String,
+    pub needed: String,
+}
+
+impl std::fmt::Display for Kept {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{} must be at least {} for this, but its version is kept at {}.", self.full_name, self.needed, self.version)
+    }
+}
+
+/// Adds the installed mods that are too old for `targets` and `needed` (what mods from files name) to
+/// the targets, in the version they need, and returns their names.
+pub fn raise_outdated(
+    targets: &mut Vec<(String, String)>,
+    packages: &[ThunderstorePackage],
+    installed: &[InstalledMod],
+    needed: &[String],
+) -> Result<Vec<String>, Kept> {
+    let version = |v: &str| semver::Version::parse(v).ok();
+    let mut raised = Vec::new();
+    'again: for _ in 0..1000 {
+        let mut seen = HashSet::new();
+        let mut queue: Vec<ParsedDependency> = Vec::new();
+        let needs = |id: &str, wanted: &str| -> Vec<ParsedDependency> {
+            packages.iter().filter(|p| p.full_name == id).flat_map(|p| &p.versions).filter(|v| v.version_number == wanted)
+                .flat_map(|v| &v.dependencies).filter_map(|d| ParsedDependency::parse(d)).collect()
+        };
+        for (id, wanted) in targets.iter() {
+            queue.extend(needs(id, wanted));
+        }
+        queue.extend(needed.iter().filter_map(|d| ParsedDependency::parse(d)));
+        while let Some(dependency) = queue.pop() {
+            if !seen.insert((dependency.full_name.clone(), dependency.version.clone())) || dependency.full_name == "denikson-BepInExPack_Valheim" {
+                continue;
+            }
+            let have = installed.iter().find(|m| m.full_name == dependency.full_name);
+            let chosen = targets.iter().position(|(id, _)| *id == dependency.full_name);
+            let Some(m) = have else {
+                queue.extend(needs(&dependency.full_name, &dependency.version));
+                continue;
+            };
+            let current = chosen.map_or(m.version.as_str(), |i| targets[i].1.as_str());
+            let (Some(current), Some(least)) = (version(current), version(&dependency.version)) else { continue };
+            if m.source.is_none() || current >= least || !m.enabled {
+                continue;
+            }
+            if m.keep_version {
+                return Err(Kept { full_name: m.full_name.clone(), version: m.version.clone(), needed: dependency.version });
+            }
+            match chosen {
+                // The user asked for this older version: let the planner report the conflict.
+                Some(_) if !raised.contains(&m.full_name) => continue,
+                Some(i) => targets[i].1 = dependency.version,
+                None => {
+                    raised.push(m.full_name.clone());
+                    targets.push((m.full_name.clone(), dependency.version));
+                }
+            }
+            continue 'again;
+        }
+        break;
+    }
+    Ok(raised)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -239,6 +308,37 @@ mod tests {
             installed_at: String::new(),
             keep_version: false,
         }
+    }
+    #[test]
+    fn installed_mods_that_are_too_old_for_a_pack_are_raised_with_what_they_need() {
+        let listed = |name: &str, version: &str, deps: Vec<&str>| {
+            let mut p = package(name, deps);
+            p.versions[0].version_number = version.into();
+            p
+        };
+        let all = vec![
+            listed("Pack", "1.0.0", vec!["Team-Old-1.2.0", "Team-New-1.0.0", "Team-Off-2.0.0", "Team-Later-1.0.0"]),
+            listed("Old", "1.2.0", vec!["Team-Library-3.0.0"]),
+            listed("New", "1.0.0", vec![]),
+            listed("Library", "3.0.0", vec![]),
+        ];
+        let mut mods = vec![
+            installed("Old", "1.1.0", true, vec![]),
+            installed("Library", "2.0.0", true, vec![]),
+            installed("Off", "1.0.0", false, vec![]),
+            installed("Later", "1.5.0", true, vec![]),
+        ];
+        for m in &mut mods {
+            m.source = Some(crate::models::profile::CatalogSource::Thunderstore);
+        }
+        let pack = || vec![("Team-Pack".to_string(), "1.0.0".to_string())];
+        let mut targets = pack();
+        assert_eq!(raise_outdated(&mut targets, &all, &mods, &[]).unwrap(), ["Team-Old", "Team-Library"]);
+        assert_eq!(targets[1..], [("Team-Old".into(), "1.2.0".into()), ("Team-Library".into(), "3.0.0".into())]);
+        // A mod whose version the user keeps stops it.
+        mods[1].keep_version = true;
+        let kept = raise_outdated(&mut pack(), &all, &mods, &[]).unwrap_err();
+        assert_eq!(kept.to_string(), "Team-Library must be at least 3.0.0 for this, but its version is kept at 2.0.0.");
     }
     #[test]
     fn a_pinned_version_missing_from_the_packs_catalog_comes_from_the_other_one() {

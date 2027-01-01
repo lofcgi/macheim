@@ -30,11 +30,12 @@ pub async fn install_mod(
     version: Option<String>,
     source: Option<crate::models::profile::CatalogSource>,
     without_missing: Option<bool>,
+    update_outdated: Option<bool>,
     state: tauri::State<'_, Mutex<AppState>>,
     _app: tauri::AppHandle,
 ) -> AppResult<Vec<InstalledMod>> {
     let version = version.ok_or_else(|| AppError::Mod("Select a package version first".into()))?;
-    super::updates::change_mod_version(full_name, version, source, without_missing, state).await
+    super::updates::change_mod_version(full_name, version, source, without_missing, update_outdated, state).await
 }
 
 /// Uninstall a mod.
@@ -138,11 +139,12 @@ pub async fn install_modpack(
     version: String,
     source: Option<crate::models::profile::CatalogSource>,
     without_missing: Option<bool>,
+    update_outdated: Option<bool>,
     state: tauri::State<'_, Mutex<AppState>>,
     app: tauri::AppHandle,
 ) -> AppResult<Vec<InstalledMod>> {
     info!("Command: install_modpack({})", full_name);
-    install_mod(full_name, Some(version), source, without_missing, state, app).await
+    install_mod(full_name, Some(version), source, without_missing, update_outdated, state, app).await
 }
 
 /// Sync mods: ensure all profile mods exist in the game directory,

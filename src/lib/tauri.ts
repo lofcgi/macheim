@@ -1,3 +1,4 @@
+import { CANCELLED } from "./cancelled";
 import { invoke } from "@tauri-apps/api/core";
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { useAppStore } from "../store/appStore";
@@ -68,20 +69,39 @@ export async function getPackageDetails(
 
 // ── Mod Management ──────────────────────────────────────────────
 
-/**
- * A mod can need others that the sites took down. Nothing is changed then, and the user decides
- * whether to go on without them.
- */
+/** Errors that only need an answer. Each question is asked at most once, and a yes goes along as `flag`. */
+const questions = [
+  {
+    error: /^Installed mods are older than this needs: (.+)\. Nothing was changed\.$/,
+    flag: "updateOutdated",
+    ask: (mods: string) => `These installed mods are too old for it and have to be updated too:\n\n${mods}\n\nYour settings stay. To leave this profile as it is, cancel and install into a new profile.`,
+    options: { title: "Update installed mods?", kind: "warning", okLabel: "Update and install" },
+  },
+  {
+    error: /^Not offered by Thunderstore or Hexium for Valheim any more: (.+)\. Nothing was changed\.$/,
+    flag: "withoutMissing",
+    ask: (mods: string) => `Neither Thunderstore nor Hexium offers these mods for Valheim any more:\n\n${mods}\n\nMods that need them may not work.`,
+    options: { title: "Needed mods are missing", kind: "warning", okLabel: "Install without them" },
+  },
+] as const;
+
+/** A dialog of the system can't scroll. */
+function lines(list: string): string {
+  const all = list.split(", ");
+  return all.length > 20 ? [...all.slice(0, 19), `and ${all.length - 19} more`].join("\n") : all.join("\n");
+}
+
 async function invokeAsking(command: string, args: Record<string, unknown>): Promise<InstalledMod[]> {
-  try {
-    return await invoke<InstalledMod[]>(command, args);
-  } catch (error) {
-    const missing = /^Not offered by Thunderstore or Hexium for Valheim any more: (.+)\. Nothing was changed\.$/.exec(String(error))?.[1];
-    if (!missing || !await confirm(
-      `Neither Thunderstore nor Hexium offers these mods for Valheim any more:\n\n${missing.split(", ").join("\n")}\n\nMods that need them may not work.`,
-      { title: "Needed mods are missing", kind: "warning", okLabel: "Install without them" },
-    )) throw error;
-    return invoke<InstalledMod[]>(command, { ...args, withoutMissing: true });
+  for (;;) {
+    try {
+      return await invoke<InstalledMod[]>(command, args);
+    } catch (error) {
+      const question = questions.find((q) => !(q.flag in args) && q.error.test(String(error)));
+      const mods = question?.error.exec(String(error))?.[1];
+      if (!question || !mods) throw error;
+      if (!await confirm(question.ask(lines(mods)), question.options)) throw CANCELLED;
+      args = { ...args, [question.flag]: true };
+    }
   }
 }
 
@@ -192,6 +212,8 @@ export interface LocalModPreview {
   description: string;
   dlls: string[];
   needs: { full_name: string; version: string }[];
+  /** Installed mods that are too old for it, such as "Team-Mod 1.0.0 → 1.2.0". */
+  updates: string[];
   /** Mods it needs that no catalog offers. */
   missing: string[];
   replaces: string | null;
