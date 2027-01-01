@@ -54,11 +54,11 @@ A native macOS mod manager for [Valheim](https://store.steampowered.com/app/8929
 
 1. Download `Macheim.dmg` from the [Releases](https://github.com/lofcgi/macheim/releases) page
 2. Open the DMG and drag **Macheim** to your Applications folder
-3. **Important:** The app is ad-hoc signed, but not Apple-notarized, so macOS may block it. First try **System Settings → Privacy & Security → Open Anyway**. If macOS instead reports that the app is damaged, open Terminal and run:
-   ```bash
-   xattr -cr /Applications/Macheim.app
-   ```
-4. Now open Macheim normally. Only remove the quarantine attribute after confirming that you downloaded Macheim from this repository's Releases page.
+3. Open Macheim. macOS asks once whether you want to open an app from the internet.
+
+Since 1.6.0 Macheim is signed with an Apple Developer ID and notarized: Apple scanned it for
+malware. If macOS still says that it can't check the app or that it is damaged, delete that copy
+and download it again from the Releases page.
 
 ### Updating (1.4.0+)
 
@@ -131,7 +131,8 @@ game. Macheim puts BepInEx, mods and configs here instead:
 **If Macheim can't find or open Valheim's data, or it stopped working after an update:**
 open **System Settings → Privacy & Security → Full Disk Access** and turn **Macheim** on. If it
 is already on, turn it off and on again, then restart Macheim. Updating macOS or Macheim can
-reset this permission.
+reset this permission. Do it once after updating from 1.4.4 or older, because the app has a new
+signature since 1.6.0.
 
 If both versions are installed, Macheim uses the Steam one unless you choose the other in
 **Settings**. Mods that write next to the game app itself can still fail, because the sandbox
