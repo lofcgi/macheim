@@ -56,6 +56,7 @@ main > section { padding: clamp(64px, 7vw, 100px) 0; }
 .board .send { margin-bottom: 3px; }
 .which { position: absolute; z-index: 5; left: 0; top: calc(100% + 12px); display: grid; gap: 14px; padding: 16px; background: #21160f; box-shadow: 0 0 0 3px #7a5c3d, 0 18px 30px #000a; min-width: 100%; }
 .which .plank { margin: 3px; }
+.which .ask { font-size: 18px; padding: 0 3px 2px; }
 
 /* ---------- pictures: scenes, goat, fire. Every size is a number of big pixels. ---------- */
 .scene, .scenery { position: absolute; z-index: -2; width: calc(var(--px) * 640); height: calc(var(--px) * 320); left: 50%; translate: -50% 0; pointer-events: none; }
@@ -151,7 +152,7 @@ h1 { font-size: min(178px, calc(var(--px) * 59)); margin: 0 0 .1em -.05em; white
 
 /* ---------- first light ---------- */
 .first-light { isolation: isolate; background: #16201f; overflow: clip; min-height: calc(var(--px) * 300); }
-.first-light::before { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(#16201f, #16201fe0 34%, #16201fb8 52%, #16201f00 72%); }
+.first-light::before { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(#17100b, #17100b00 170px), linear-gradient(#16201f, #16201fe0 34%, #16201fb8 52%, #16201f00 72%); }
 .way { position: absolute; max-width: none; image-rendering: pixelated; left: calc(var(--px) * 336); top: calc(var(--px) * 130); width: calc(var(--px) * 164); height: calc(var(--px) * 190); }
 .first-light .goat { top: calc(var(--px) * 228); left: calc(var(--px) * 318); }
 .first-light .butt { opacity: 0; }
@@ -175,7 +176,10 @@ h1 { font-size: min(178px, calc(var(--px) * 59)); margin: 0 0 .1em -.05em; white
 .slab :focus-visible { outline-color: var(--ochre); }
 .slab h2 { font-palette: --painted; }
 section.slab::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 60px; background: inherit; -webkit-mask: url(img/edge.png) 0 0 / 12px 60px; mask: url(img/edge.png) 0 0 / 12px 60px; image-rendering: pixelated; pointer-events: none; }
-#limits { padding-bottom: calc(var(--px) * 40); }
+/* the same edge below, over the camp */
+section.slab::after { content: ""; position: absolute; z-index: 1; left: 0; right: 0; top: 100%; height: 60px; background: inherit; -webkit-mask: url(img/edge.png) 0 0 / 12px 60px; mask: url(img/edge.png) 0 0 / 12px 60px; image-rendering: pixelated; scale: 1 -1; pointer-events: none; }
+#questions { padding-bottom: calc(var(--px) * 40); }
+.asks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 56px; max-width: 1000px; margin-bottom: 56px; }
 .limits { list-style: none; margin: 0 0 1em; padding: 0; font-size: 38px; line-height: 1.15; font-weight: 650; max-width: 22em; }
 .limits li { padding: 16px 0 18px; border-top: 3px solid #8d9085; box-shadow: inset 0 3px #d8dacd; }
 .slab > .goat { right: max(24px, 50% - 600px); bottom: calc(var(--px) * 12); }
@@ -183,7 +187,7 @@ section.slab::before { content: ""; position: absolute; left: 0; right: 0; botto
 /* ---------- morning ---------- */
 .morning { position: relative; isolation: isolate; background: #1f2621; padding-top: calc(var(--px) * 312); overflow-x: clip; }
 .morning .scenery { top: 0; bottom: auto; }
-.morning .scenery::before { content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: calc(var(--px) * 20); background: var(--stone); -webkit-mask: url(img/edge.png) 0 0 / calc(var(--px) * 4) calc(var(--px) * 20); mask: url(img/edge.png) 0 0 / calc(var(--px) * 4) calc(var(--px) * 20); image-rendering: pixelated; scale: 1 -1; }
+.morning .scenery::before { content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: calc(var(--px) * 20); background: #16201f; -webkit-mask: url(img/edge.png) 0 0 / calc(var(--px) * 4) calc(var(--px) * 20); mask: url(img/edge.png) 0 0 / calc(var(--px) * 4) calc(var(--px) * 20); image-rendering: pixelated; scale: 1 -1; }
 .morning .goat { left: calc(var(--px) * 196); top: calc(var(--px) * 226); }
 .board { position: absolute; left: calc(50% + var(--px) * (640 * .4910 - 320)); top: calc(var(--px) * 320 * .3546); width: calc(var(--px) * 640 * .3128); height: calc(var(--px) * 320 * .417); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 22px; }
 .board h2 { font-size: min(96px, calc(var(--px) * 29)); margin: 0; }
@@ -203,7 +207,7 @@ section.slab::before { content: ""; position: absolute; left: 0; right: 0; botto
 .page .slab section { max-width: 760px; margin-bottom: 72px; scroll-margin-top: 24px; }
 .page h2 { font-size: clamp(44px, 5vw, 68px); }
 .page h3 { margin-top: 1.3em; scroll-margin-top: 24px; }
-.page .slab ul { padding-left: 1.1em; }
+.page .slab ul, .page .slab ol { padding-left: 1.1em; }
 .cmd { display: flex; align-items: stretch; background: #12100d; box-shadow: 0 0 0 3px #5a432d; margin: 6px 3px 18px; color: var(--bone); }
 .cmd code, .cmd pre { flex: 1; min-width: 0; margin: 0; padding: 12px 14px; overflow-x: auto; white-space: pre; line-height: 1.6; }
 .cmd button { border: 0; background: #5a432d; color: var(--bone); font: inherit; font-size: 18px; padding: 4px 16px; cursor: pointer; }
@@ -229,13 +233,14 @@ section.slab::before { content: ""; position: absolute; left: 0; right: 0; botto
   .camp::before { background: linear-gradient(#17100b, #17100b00 90px); }
   .camp .scenery, .first-light .scenery { -webkit-mask: linear-gradient(transparent, #000 46%); mask: linear-gradient(transparent, #000 46%); }
   .first-light { --at: 406; padding-bottom: calc(var(--px) * 200); background: #2a322f; }
-  .first-light::before { background: linear-gradient(#16201f, #16201f00 90%); }
+  .first-light::before { background: linear-gradient(#17100b, #17100b00 90px), linear-gradient(#16201f, #16201f00 90%); }
   .board { left: calc(var(--px) * (var(--cols) / 2 - 414.3 + 640 * .4910)); }
-  #limits { padding-bottom: calc(var(--px) * 92); }
+  #questions { padding-bottom: calc(var(--px) * 92); }
 }
 @media (max-width: 799px) {
   :root { --cols: 330; }
   .steps { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+  .asks { grid-template-columns: minmax(0, 1fr); }
   .morning .goat { left: calc(var(--px) * 296); top: calc(var(--px) * 240); }
   .limits { font-size: 31px; }
 }

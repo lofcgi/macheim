@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Macheim: limits and questions</title>
-<meta name="description" content="What Macheim can't do, common questions, and how to take part.">
+<title>Macheim: problems and questions</title>
+<meta name="description" content="What to do if something goes wrong, what Macheim can't do, and common questions.">
 <meta name="theme-color" content="#1a292c">
-<meta property="og:title" content="Macheim: limits and questions">
-<meta property="og:description" content="What Macheim can't do, common questions, and how to take part.">
+<meta property="og:title" content="Macheim: problems and questions">
+<meta property="og:description" content="What to do if something goes wrong, what Macheim can't do, and common questions.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Macheim">
 <meta property="og:url" content="https://lofcgi.github.io/macheim/faq.html">
@@ -35,23 +35,41 @@
       <li><a href="https://github.com/lofcgi/macheim">GitHub</a></li>
     </ul>
   </nav>
-  <div class="wrap"><h1>Limits and questions</h1></div>
+  <div class="wrap"><h1>Questions</h1></div>
   <i class="goat graze" aria-hidden="true"></i>
 </header>
 <main class="slab" id="text">
   <div class="wrap">
+    <section id="problems">
+      <h2>If something goes wrong</h2>
+      <h3>The game stops or closes at the start</h3>
+      <p>Usually a mod is older than the last Valheim update. Open <b>Installed Mods</b> and click <b>Check updates</b>. If that doesn't help, turn off half of your mods to find the one that causes it.</p>
+      <h3 id="pink">Some items are pink</h3>
+      <p>Many mods only come with graphics for Windows. Open <b>Mac Compatibility</b> and click <b>Install ShaderHelperForMac</b>. That's a free mod by DrummerCraig. It fixes many items, not all. On an Intel Mac, look for it in <b>Browse Mods</b>.</p>
+      <h3>I can't join a server, or a friend can't join me</h3>
+      <p>Everyone needs the same mods in the same versions as the server. Open a mod to choose its version. With friends it's easier: in <b>Profiles</b>, click <b>Share</b> and send them the file. They open it with <b>Import</b>.</p>
+      <h3>Downloads fail</h3>
+      <p>A network or a security program may block the server. Choose another one in <b>Settings</b> under <b>Mod downloads</b>. You don't need to turn off your security software.</p>
+      <h3>A pack wants to update my mods</h3>
+      <p>The pack needs newer versions than you have. To keep your old set as it is, cancel, make a new profile and install the pack there.</p>
+      <h3>macOS won't open Macheim, or Macheim can't open the App Store game</h3>
+      <p>See <a href="install.html#damaged">install help</a> and <a href="install.html#app-store">Valheim from the App Store</a>.</p>
+      <h3>It still doesn't work</h3>
+      <p><a href="https://github.com/lofcgi/macheim/issues/new">Tell us on GitHub</a>. Say which Mac and which Macheim version you have, and the names of your mods. The file <code>LogOutput.log</code> in the game's <code>BepInEx</code> folder helps most.</p>
+    </section>
+
     <section id="limits">
-      <h2>What it can't do</h2>
-      <h3>Some mods stay pink</h3>
-      <p>Many mods include only Windows shaders, so their items turn solid pink on a Mac. ShaderHelperForMac fixes many of them, not all, and Macheim can install it on Apple silicon. The rest need a Mac version from their authors.</p>
-      <h3>The App Store game is untested by us</h3>
-      <p>We don't own that version. One player confirmed in December 2026 that mods load in it. Our latest fix for it was only tested with the Steam game.</p>
-      <h3>Intel Macs get less testing</h3>
-      <p>Each release has an Intel build, but recent ones weren't tried on an Intel Mac.</p>
-      <h3>It won't match a server for you</h3>
-      <p>You choose the mods and versions the server needs. Playing together with a Windows PC hasn't been tested from start to end.</p>
+      <h2>Limits</h2>
+      <h3>Some items stay pink</h3>
+      <p>ShaderHelperForMac can't fix every mod. The rest need a Mac version from their authors.</p>
+      <h3>The App Store game is hardly tested</h3>
+      <p>We don't own that version. One player confirmed in December 2026 that mods load in it. We only tested with a copy that imitates it.</p>
+      <h3>Intel Macs are hardly tested</h3>
+      <p>Each version has an Intel download, but recent ones weren't tried on an Intel Mac.</p>
+      <h3>It can't find out which mods a server uses</h3>
+      <p>You choose the mods and versions yourself. Playing together with a Windows PC hasn't been tested from start to end.</p>
       <h3>It can't update mods from other places</h3>
-      <p>Macheim installs a <code>.zip</code> or <code>.dll</code> that you downloaded, for example from Nexus Mods. It can't update such a mod or put it in a shared profile. The same goes for mods you copy in by hand.</p>
+      <p>Macheim can install a <code>.zip</code> or <code>.dll</code> that you downloaded, for example from Nexus Mods. It can't update such a mod or put it in a shared profile. The same goes for mods you copy in by hand.</p>
       <p>Each <a href="https://github.com/lofcgi/macheim/releases">release</a> says what was tested and what wasn't.</p>
     </section>
 
@@ -59,31 +77,33 @@
       <h2>Questions</h2>
       <h3>Is this from the makers of Valheim?</h3>
       <p>No. It has no connection to Iron Gate or Coffee Stain, and you need your own copy of the game.</p>
+      <h3>What is BepInEx?</h3>
+      <p>The free program that loads mods into Valheim. Almost every mod needs it. Macheim installs it with one click.</p>
+      <h3>What is a profile?</h3>
+      <p>One set of mods with its settings. Make one for your friends and another for building, and switch between them.</p>
+      <h3>Can mods harm my worlds?</h3>
+      <p>They can. <a href="install.html#worlds">Copy your worlds</a> before you add, update or remove mods. Macheim itself doesn't edit worlds.</p>
+      <h3>How do I play without mods?</h3>
+      <p>Click <b>Play Vanilla</b>, or start the game without Macheim as usual.</p>
+      <h3>Why are there two Play Modded buttons?</h3>
+      <p>Use the big one. It runs the game the way it's made for your Mac, which is faster. The smaller one, <b>Play Modded (Rosetta)</b>, is for a few mods that only work in the slower Intel version. If you have such a mod, Macheim names it above that button. If the small button says <b>no Rosetta</b>, click <b>Update BepInEx</b> in Settings.</p>
+      <h3>Does it update by itself?</h3>
+      <p>No. You choose when Macheim and your mods update.</p>
       <h3>Is it the only mod manager for the Mac?</h3>
       <p>No, there are others. If one suits you better, use that.</p>
       <h3 id="ai">Was it made with AI?</h3>
-      <p>To a large part, yes. Claude is co-author of 29 of the 56 commits up to version 1.4.4 and of nearly all since. It also made this site. All of the code is public.</p>
-      <h3>Can mods harm my worlds?</h3>
-      <p>They can. Copy your worlds somewhere safe before you add, update or remove mods. Macheim itself doesn't edit worlds.</p>
-      <h3>How do I play without mods?</h3>
-      <p>Click Play Vanilla, or start the game without Macheim as usual.</p>
-      <h3>Do I need Rosetta?</h3>
-      <p>No. On Apple silicon, Play Modded runs the game without it. The smaller button, Play Modded (Rosetta), is for mods with Intel-only code. Macheim names such mods above that button. If your BepInExPack is older than 5.4.2360, Play Modded still uses Rosetta until you click Update BepInEx in Settings.</p>
-      <h3>Does it update by itself?</h3>
-      <p>No. You choose when Macheim and your mods update.</p>
+      <p>To a large part, yes. Claude is co-author of 29 of the 56 commits (saved changes to the code) up to version 1.4.4 and of nearly all since. It also made this site. All of the code is public.</p>
       <h3>What does the app connect to?</h3>
-      <p>GitHub for its own updates, and Thunderstore and Hexium for mods. It has no analytics. If you make a profile code, your mod list and the settings you tick are uploaded to Thunderstore. This site has no trackers and only asks GitHub for the latest version.</p>
+      <p>GitHub for its own updates, and Thunderstore and Hexium for mods. It doesn't track you. If you make a profile code, your mod list and the settings you tick are uploaded to Thunderstore. This site has no trackers and only asks GitHub for the latest version.</p>
     </section>
 
     <section id="source">
       <h2>Open source</h2>
-      <p>Macheim is MIT-licensed and written in Rust and TypeScript. This site is in the same repository.</p>
-      <h3>Report a problem</h3>
-      <p>Say which Mac, which Macheim and which mod. The file <code>BepInEx/LogOutput.log</code> helps most. <a href="https://github.com/lofcgi/macheim/issues/new">Open an issue</a></p>
+      <p>Everyone can read and change the code of Macheim, under the MIT license. It's written in Rust and TypeScript, and this site is in the same place on <a href="https://github.com/lofcgi/macheim">GitHub</a>.</p>
       <h3>Test what we can't</h3>
       <p>We're missing the App Store game and an Intel Mac. If you have one, tell us what works. <a href="https://github.com/lofcgi/macheim/issues">See the open issues</a></p>
       <h3>Change the code</h3>
-      <p>Fork it, make a branch, open a pull request. <a href="install.html#build">How to build it</a></p>
+      <p>Fork it, make a branch, open a pull request. <a href="https://github.com/lofcgi/macheim/blob/main/docs/development.md">Notes for developers</a></p>
       <h3>Thanks to</h3>
       <ul>
         <li><a href="https://github.com/BepInEx/BepInEx">BepInEx</a>, the loader that makes the mods run</li>
@@ -99,7 +119,7 @@
 </main>
 <footer class="legal wrap">
   <p>Macheim is an unofficial, MIT-licensed tool. It is not affiliated with or endorsed by Iron Gate or Coffee Stain. Valheim is a trademark of its owner.</p>
-  <p><a href="./">Home</a> <a href="https://github.com/lofcgi/macheim">Source</a> <a href="https://github.com/lofcgi/macheim/issues">Issues</a> <a href="llms.txt">llms.txt</a></p>
+  <p><a href="./">Home</a> <a href="https://github.com/lofcgi/macheim">Source</a> <a href="https://github.com/lofcgi/macheim/issues">Issues</a> <a href="llms.txt">For AI assistants</a></p>
 </footer>
 <p class="said" role="status" aria-live="polite"></p>
 </body>

@@ -9,8 +9,8 @@ To look at it: `python3 -m http.server -d site 8000`, then open http://localhost
 | What | Where |
 |---|---|
 | Home page | `index.html` |
-| Install help, removing, building | `install.html` |
-| All limits, questions, open source, thanks | `faq.html` |
+| Install help, copying worlds, removing, building | `install.html` |
+| What to do if something goes wrong, all limits, questions, open source, thanks | `faq.html` |
 | Styles and script for all pages | `style.css`, `site.js` |
 | Prompts and the rules for sharing one | `prompts/` |
 | Facts for AI agents | `llms.txt` |
@@ -18,7 +18,9 @@ To look at it: `python3 -m http.server -d site 8000`, then open http://localhost
 
 On a phone, `site.js` turns the download button into "Send link to my Mac". Both downloads are still on `install.html`.
 
-The home page stays short: under 450 words, and a heading with two sentences at most per section. Details go on the other two pages.
+Write for someone who plays Valheim on a Mac and has never used mods or Terminal. Say what they can do, not how it is built, use the names of the buttons in the app, and explain a word like BepInEx where it first appears. What only developers need goes last on a page or into the repository's `docs/`.
+
+The home page stays short: under 450 words. Downloading, installing and common questions come before the part about AI assistants. Details go on the other two pages.
 
 `.github/workflows/website.yml` puts this folder, without this file and `art/`, on GitHub Pages when a change to it reaches `main`. Link previews need full addresses, so `canonical`, `og:url` and `og:image` in the HTML files name that address. Change them if the site moves.
 
@@ -39,4 +41,4 @@ The limits, the questions and `llms.txt` hold facts about testing. Read them aga
 
 ## The command line tool
 
-The home page has one sentence about it (`id="cli"`), and `llms.txt` says where the program is. The commands are listed in the repository's README and in `skills/macheim/SKILL.md`, not here.
+The home page has one sentence about it (`id="cli"`), and `llms.txt` says where the program is. The commands are listed in `docs/command-line.md` and in `skills/macheim/SKILL.md`, not here.

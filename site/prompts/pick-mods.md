@@ -1,6 +1,6 @@
 # Pick mods for the way I play
 
-> Asks what you want, searches both catalogs, and hands you a short list to install in Macheim.
+> Asks what you want, searches Thunderstore and Hexium, and hands you a short list to install in Macheim.
 
 ---
 Help me choose Valheim mods. I install them myself in Macheim, a mod manager for the Mac, so your job is the research. Do not download or install any mods.

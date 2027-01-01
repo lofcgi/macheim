@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Install Macheim</title>
-<meta name="description" content="How to download Macheim, open it for the first time, set up Valheim, remove the app or build it yourself.">
+<meta name="description" content="How to download Macheim, open it for the first time, copy your worlds and play Valheim with mods.">
 <meta name="theme-color" content="#1a292c">
 <meta property="og:title" content="Install Macheim">
-<meta property="og:description" content="How to download Macheim, open it for the first time, set up Valheim, remove the app or build it yourself.">
+<meta property="og:description" content="How to download Macheim, open it for the first time, copy your worlds and play Valheim with mods.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Macheim">
 <meta property="og:url" content="https://lofcgi.github.io/macheim/install.html">
@@ -40,23 +40,58 @@
 </header>
 <main class="slab" id="text">
   <div class="wrap">
-    <section>
-      <h2>Download</h2>
-      <p>Open the Apple menu and choose About This Mac. If it says <b>Chip</b>, take Apple silicon. If it says <b>Processor</b>, take Intel. Macheim needs macOS 12 or later.</p>
+    <section id="which">
+      <h2>1. Download</h2>
+      <p>Which Mac do you have? Open the Apple menu in the top left corner and choose <b>About This Mac</b>. If it says <b>Chip</b>, take Apple silicon. If it says <b>Processor</b>, take Intel. You need macOS 12 or later.</p>
       <p class="get" data-get>
         <a class="plank" data-arch="arm" href="https://github.com/lofcgi/macheim/releases/latest"><b>Apple silicon</b><span data-file="arm">M1 or later</span></a>
         <a class="plank" data-arch="intel" href="https://github.com/lofcgi/macheim/releases/latest"><b>Intel</b><span data-file="intel">Older Macs</span></a>
       </p>
       <p class="small"><span data-release>Latest release</span></p>
-      <p>Open the DMG and drag Macheim onto the Applications folder.</p>
     </section>
 
     <section id="warning">
-      <h2>The first start</h2>
-      <p>Macheim is <b>notarized</b>: Apple scanned it for malware. That isn't a review, and Apple doesn't endorse it. macOS asks once if you want to open an app from the internet. Click <b>Open</b>.</p>
+      <h2>2. Open it</h2>
+      <p>Open the downloaded file and drag Macheim onto the Applications folder. Then open it from there. macOS asks once if you want to open an app from the internet. Click <b>Open</b>.</p>
+      <p>Macheim is <b>notarized</b>: Apple scanned it for malware. That isn't a review, and Apple doesn't endorse it.</p>
       <h3 id="damaged">macOS says it can't check it, or that it's damaged</h3>
-      <p>That was normal up to version 1.4.4. Since 1.6.0 it means that the copy is old or broken. Delete it and download Macheim again from this project's GitHub releases.</p>
-      <h3>Check the download first</h3>
+      <p>Then your copy is old or broken. Delete it and download Macheim again from this page.</p>
+    </section>
+
+    <section id="worlds">
+      <h2>3. Copy your worlds</h2>
+      <p>A mod can change a world for good, and Macheim's own backup doesn't include worlds. For the Steam game:</p>
+      <ol>
+        <li>In Finder, open the Go menu and choose <b>Go to Folder</b>.</li>
+        <li>Paste this and press Return:
+          <div class="cmd"><code id="saves">~/Library/Application Support/IronGate</code><button type="button" data-copy="saves">Copy</button></div></li>
+        <li>Click the <b>Valheim</b> folder and press ⌘C. Then click your desktop and press ⌘V.</li>
+      </ol>
+      <p>Worlds that you keep in the Steam Cloud are not in it.</p>
+    </section>
+
+    <section>
+      <h2>4. Set up and play</h2>
+      <p>Macheim looks for Valheim, or you choose where it is. Click <b>Install BepInEx</b>. That's the free program that runs the mods, and you install it only once.</p>
+      <p>Then open <b>Browse Mods</b>, install a mod and click <b>Play Modded</b>. To play without mods, click <b>Play Vanilla</b>.</p>
+    </section>
+
+    <section id="app-store">
+      <h2>Valheim from the App Store</h2>
+      <p>Start the game once and quit it before you set up Macheim. If macOS asks about data from other apps, allow it.</p>
+      <h3>Macheim can't open the game's data</h3>
+      <p>Open System Settings, Privacy &amp; Security, Full Disk Access, and turn Macheim on. If it's already on, turn it off and on again. Then restart Macheim. An update of macOS or Macheim can reset this. If you update from 1.4.4 or older, do it once.</p>
+    </section>
+
+    <section>
+      <h2>Update or remove it</h2>
+      <p>When there is a new version, a bar at the top of Macheim offers <b>Install and restart</b>. Your mods stay. Versions before 1.4.0 can't do this: download the new one here.</p>
+      <p>To remove Macheim, delete it from Applications. Your sets of mods stay in <code>~/Library/Application Support/com.macheim</code>. For the Steam game, the mods themselves stay in the <code>BepInEx</code> folder next to it until you delete that folder.</p>
+    </section>
+
+    <section id="build">
+      <h2>For experts</h2>
+      <h3>Compare the download</h3>
       <p>GitHub lists a SHA-256 checksum for each file. This prints the one of your copy:</p>
       <div class="cmd"><code id="sum">shasum -a 256 ~/Downloads/Macheim_*.dmg</code><button type="button" data-copy="sum">Copy</button></div>
       <dl class="sums" data-sums hidden>
@@ -64,25 +99,8 @@
         <dt>Intel</dt><dd><code data-sum="intel"></code></dd>
       </dl>
       <p>You can compare it with the <a href="https://github.com/lofcgi/macheim/releases/latest">release page</a>.</p>
-    </section>
-
-    <section>
-      <h2>Set up the game</h2>
-      <p>Macheim finds Valheim from Steam or the Mac App Store, or you choose where it is. Click <b>Install BepInEx</b>, the loader that mods need.</p>
-      <p>For the App Store version, start the game once and quit it first. Its mods live in a folder of their own.</p>
-      <p>Then install a mod and click <b>Play Modded</b>. Copy your worlds somewhere safe first: Macheim's own backup doesn't include them.</p>
-      <h3>Macheim can't open the App Store game's data</h3>
-      <p>Open System Settings, Privacy &amp; Security, Full Disk Access, and turn Macheim on. If it's already on, turn it off and on again and restart Macheim. Updating macOS or Macheim can reset this. Do this once after updating from 1.4.4 or older, because the app has a new signature since 1.6.0.</p>
-    </section>
-
-    <section>
-      <h2>Remove it</h2>
-      <p>Delete Macheim from Applications. Your profiles are in <code>~/Library/Application Support/com.macheim</code>. For the Steam game, mods stay in the <code>BepInEx</code> folder next to it until you delete that folder.</p>
-    </section>
-
-    <section id="build">
-      <h2>Build it yourself</h2>
-      <p>You need Node 24, Rust and the Xcode Command Line Tools. The <a href="https://github.com/lofcgi/macheim#build-from-source">README</a> has the details.</p>
+      <h3>Build it yourself</h3>
+      <p>You need Node 24, Rust and the Xcode Command Line Tools. The <a href="https://github.com/lofcgi/macheim/blob/main/docs/development.md">notes for developers</a> have the details.</p>
       <div class="cmd"><pre id="make">git clone https://github.com/lofcgi/macheim.git
 cd macheim
 npm ci
@@ -92,7 +110,7 @@ npm run tauri build</pre><button type="button" data-copy="make">Copy</button></d
 </main>
 <footer class="legal wrap">
   <p>Macheim is an unofficial, MIT-licensed tool. It is not affiliated with or endorsed by Iron Gate or Coffee Stain. Valheim is a trademark of its owner.</p>
-  <p><a href="./">Home</a> <a href="https://github.com/lofcgi/macheim">Source</a> <a href="https://github.com/lofcgi/macheim/issues">Issues</a> <a href="llms.txt">llms.txt</a></p>
+  <p><a href="./">Home</a> <a href="https://github.com/lofcgi/macheim">Source</a> <a href="https://github.com/lofcgi/macheim/issues">Issues</a> <a href="llms.txt">For AI assistants</a></p>
 </footer>
 <p class="said" role="status" aria-live="polite"></p>
 </body>
