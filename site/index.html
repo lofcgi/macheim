@@ -47,14 +47,14 @@
     <h1>Macheim</h1>
     <p class="lead">A mod manager for Valheim on the Mac.</p>
     <p>Find mods, install them, press Play. Free and open source.</p>
-    <p class="beta"><b>Download the 1.6.0 beta</b> for macOS 12 or later:</p>
-    <p class="get" data-send>
-      <a class="plank" href="https://github.com/lofcgi/macheim/releases/download/beta-1.6.0-1/Macheim_1.6.0-beta.1_aarch64.dmg"><b>Apple silicon</b><span>M1 or later</span></a>
-      <a class="plank" href="https://github.com/lofcgi/macheim/releases/download/beta-1.6.0-1/Macheim_1.6.0-beta.1_x64.dmg"><b>Intel</b><span>Older Macs</span></a>
-    </p>
-    <p class="small">Not sure? See About This Mac in the Apple menu: <b>Chip</b> is Apple silicon, <b>Processor</b> is Intel.</p>
-    <p class="small">It's a test version. It isn't notarized by Apple, so macOS blocks it at first: <a href="install.html#warning">how to open it</a>.</p>
-    <p class="small">Latest finished release: <span data-release><a href="https://github.com/lofcgi/macheim/releases/latest">on GitHub</a></span></p>
+    <details class="choose">
+      <summary class="plank">Download for Mac</summary>
+      <div class="which">
+        <a class="plank" data-arch="arm" href="https://github.com/lofcgi/macheim/releases/latest"><b>Apple silicon</b><span>M1 or later</span></a>
+        <a class="plank" data-arch="intel" href="https://github.com/lofcgi/macheim/releases/latest"><b>Intel</b><span>Older Macs</span></a>
+      </div>
+    </details>
+    <p class="small"><span data-release>Latest release</span>, macOS 12 or later.<br>Unofficial. The app is <a href="install.html#warning">notarized by Apple</a>.</p>
   </div>
 </header>
 
@@ -119,10 +119,10 @@
     <h2 id="install-h">Install it</h2>
     <ol class="steps">
       <li><h3>Drag</h3><p>Open the download and drag Macheim to Applications.</p></li>
-      <li><h3>Get past macOS</h3><p>It blocks apps that aren't notarized. Choose <b>Open Anyway</b> in Privacy &amp; Security.</p></li>
+      <li><h3>Open it</h3><p>macOS asks once if you want to open an app from the internet. Click <b>Open</b>.</p></li>
       <li><h3>Play</h3><p>Click <b>Install BepInEx</b>, pick your mods, then <b>Play Modded</b>.</p></li>
     </ol>
-    <p><a href="install.html#warning">macOS says it's damaged?</a></p>
+    <p><a href="install.html#warning">macOS won't open it?</a></p>
   </div>
 </section>
 
@@ -145,10 +145,10 @@
   <div class="board">
     <h2>Good morning</h2>
     <details class="choose">
-      <summary class="plank">Download the beta</summary>
+      <summary class="plank">Download for Mac</summary>
       <div class="which">
-        <a class="plank" href="https://github.com/lofcgi/macheim/releases/download/beta-1.6.0-1/Macheim_1.6.0-beta.1_aarch64.dmg"><b>Apple silicon</b><span>M1 or later</span></a>
-        <a class="plank" href="https://github.com/lofcgi/macheim/releases/download/beta-1.6.0-1/Macheim_1.6.0-beta.1_x64.dmg"><b>Intel</b><span>Older Macs</span></a>
+        <a class="plank" data-arch="arm" href="https://github.com/lofcgi/macheim/releases/latest"><b>Apple silicon</b><span>M1 or later</span></a>
+        <a class="plank" data-arch="intel" href="https://github.com/lofcgi/macheim/releases/latest"><b>Intel</b><span>Older Macs</span></a>
       </div>
     </details>
   </div>
