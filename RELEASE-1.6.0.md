@@ -28,6 +28,7 @@ There was no 1.5.0. Its changes are part of this release.
 - **Install on a modpack** opened its details as well. It only installs now.
 - Packages with a manifest saved as UTF-16 ("JSON error"), and versions such as `1.0.0-beta.1`, can be installed. Betas are only offered to those who already use one.
 - **Blocked downloads** (#17). The server chosen in Settings now applies to the mod list too, not only to mods. Errors name the server that failed and say what to do.
+- **Downloads that seemed to hang.** Thunderstore sometimes sends a file at a crawl over one connection, while a new one gets it at full speed. One mod of the Praetoris pack held up the whole install for 12 minutes this way. Macheim now goes on over a new connection when less than 2 MB arrive in 10 seconds, and keeps what it has.
 - **Less memory.** 256 MB instead of 650 MB for the app itself after the start, and at most 670 MB instead of 1.2 to 1.5 GB while the list is refreshed.
 - **Less waiting.** The saved mod list shows at once after the start, Modpacks opens in 25 instead of 330 ms, four mods are downloaded at a time, and a lost connection is tried again.
 
@@ -35,7 +36,7 @@ There was no 1.5.0. Its changes are part of this release.
 
 Automatic tests, on an Apple Silicon Mac:
 
-- `cargo test --lib`: 117 passed, 6 ignored (live-network tests, run separately and passed). `cargo test --test cli`: 18 passed, with the real program against a stand-in server and game folder. `npm test`: 62 passed. `npm run build` and `npm run verify:release` pass.
+- `cargo test --lib`: 118 passed, 6 ignored (live-network tests, run separately and passed). `cargo test --test cli`: 18 passed, with the real program against a stand-in server and game folder. `npm test`: 62 passed. `npm run build` and `npm run verify:release` pass.
 - **Mods installed by hand** (#1): files in nine different shapes stay byte for byte the same through start, install, update, turning off and on, undo, remove, export, import, copy, switch and delete.
 
 With the live catalogs and separate home folders:
