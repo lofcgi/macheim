@@ -22,4 +22,4 @@ Look for the first real error, not the last. Errors at the end are often caused 
 
 If items are solid pink, that is a Windows shader on a Mac, not a broken install. Check whether ShaderHelperForMac is on and current. It does not fix every mod.
 
-Answer with: the most likely mod and the log lines that point to it, how sure you are, and one thing to try in Macheim, such as turning that mod off, or clicking its version number in Installed Mods to choose an older one. One change at a time. If it is a bug in a mod, write a short report for its author. If it is a bug in Macheim, write one for https://github.com/lofcgi/macheim/issues. Leave my name and home folder out of both.
+Answer with: the most likely mod and the log lines that point to it, how sure you are, and one thing to try in Macheim, such as turning that mod off, or clicking its version number in Installed Mods (Change version in Macheim 1.4.4) to choose an older one. One change at a time. If it is a bug in a mod, write a short report for its author. If it is a bug in Macheim, write one for https://github.com/lofcgi/macheim/issues. Leave my name and home folder out of both.
