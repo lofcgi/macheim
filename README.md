@@ -2,7 +2,7 @@
 
 **Play Valheim with mods on your Mac.** Macheim is a free app that finds mods, installs them and starts the game with them. You don't need Terminal.
 
-### [Website and download](https://lofcgi.github.io/macheim/)
+### [Website and download](https://macheim.com/)
 
 Works on Macs with an M1 chip or later and on older Intel Macs, with macOS 12 or later. You need Valheim from Steam or the Mac App Store.
 
@@ -10,7 +10,7 @@ Works on Macs with an M1 chip or later and on older Intel Macs, with macOS 12 or
 
 ## Install it
 
-1. **Download.** Open the [website](https://lofcgi.github.io/macheim/), click **Download for Mac** and choose your Mac. Not sure which one you have? Open the Apple menu and choose **About This Mac**. "Chip" means Apple silicon (M1 or later), "Processor" means Intel.
+1. **Download.** Open the [website](https://macheim.com/), click **Download for Mac** and choose your Mac. Not sure which one you have? Open the Apple menu and choose **About This Mac**. "Chip" means Apple silicon (M1 or later), "Processor" means Intel.
 2. **Open it.** Open the file and drag Macheim to Applications. The first time, macOS asks if you want to open an app from the internet. Click **Open**.
 3. **Set up and play.** Macheim looks for your game. Click **Install BepInEx**. That's the free program that runs the mods, and you install it only once. Then pick your mods in **Browse Mods** and click **Play Modded**.
 

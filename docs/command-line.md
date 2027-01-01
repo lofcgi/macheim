@@ -6,7 +6,7 @@ You don't need this to use Macheim. It is for people who like Terminal, and for 
 
 ## With an AI assistant
 
-**Settings → AI agents and command line** teaches Claude Code or Codex how to use Macheim. Then ask in your own words: "find me a mod to craft from nearby chests and try it in a new profile". [prompts/](../prompts/README.md) and the [website](https://lofcgi.github.io/macheim/#agent) have ready-made texts, and you can share yours with a pull request.
+**Settings → AI agents and command line** teaches Claude Code or Codex how to use Macheim. Then ask in your own words: "find me a mod to craft from nearby chests and try it in a new profile". [prompts/](../prompts/README.md) and the [website](https://macheim.com/#agent) have ready-made texts, and you can share yours with a pull request.
 
 Mod descriptions, readmes, settings and logs are written by strangers, and some try to give orders to AI assistants. Macheim marks such text, leaves out the obvious cases and tells the assistant not to follow it. That lowers the risk, but doesn't remove it. Keep your assistant's permission questions on.
 

@@ -27,7 +27,7 @@ r2modman and Gale can read Macheim's files too. r2modman only knows Thunderstore
 
 **Settings → Backups → Create Backup** saves the mod list and the settings of your profiles. It doesn't save your worlds or the mods themselves. Restoring one makes a separate profile and doesn't overwrite the one you use.
 
-Your worlds and characters from the Steam game are in `~/Library/Application Support/IronGate/Valheim`. [Copy that folder](https://lofcgi.github.io/macheim/install.html#worlds) yourself. Worlds that you keep in the Steam Cloud are not in it.
+Your worlds and characters from the Steam game are in `~/Library/Application Support/IronGate/Valheim`. [Copy that folder](https://macheim.com/install.html#worlds) yourself. Worlds that you keep in the Steam Cloud are not in it.
 
 ## Where things are
 

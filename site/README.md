@@ -1,6 +1,6 @@
 # The Macheim website
 
-https://lofcgi.github.io/macheim/
+https://macheim.com/
 
 Plain HTML, CSS and a little JavaScript. There is no build step. Links between files are relative, so it also runs from any folder on a server of your own.
 
@@ -23,6 +23,8 @@ Write for someone who plays Valheim on a Mac and has never used mods or Terminal
 The home page stays short: under 450 words. Downloading, installing and common questions come before the part about AI assistants. Details go on the other two pages.
 
 `.github/workflows/website.yml` puts this folder, without this file and `art/`, on GitHub Pages when a change to it reaches `main`. Link previews need full addresses, so `canonical`, `og:url` and `og:image` in the HTML files name that address. Change them if the site moves.
+
+The address is set in the repository under Settings → Pages → Custom domain, so there is no `CNAME` file here. The old address, https://lofcgi.github.io/macheim/, leads to the new one as long as it is set there. Keep links between files relative: then the site works at both.
 
 ## When a new version comes out
 
