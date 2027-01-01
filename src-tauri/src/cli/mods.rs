@@ -272,52 +272,11 @@ fn raise_outdated(
     installed: &[InstalledMod],
     files: &[LocalMod],
 ) -> Result<Vec<String>, Failure> {
-    let version = |v: &str| semver::Version::parse(v).ok();
-    let mut raised = Vec::new();
-    'again: for _ in 0..200 {
-        let mut seen = std::collections::HashSet::new();
-        let mut queue: Vec<ParsedDependency> = Vec::new();
-        let needs = |id: &str, wanted: &str| -> Vec<ParsedDependency> {
-            packages.iter().filter(|p| p.full_name == id).flat_map(|p| &p.versions).filter(|v| v.version_number == wanted)
-                .flat_map(|v| &v.dependencies).filter_map(|d| ParsedDependency::parse(d)).collect()
-        };
-        for (id, wanted) in targets.iter() {
-            queue.extend(needs(id, wanted));
-        }
-        queue.extend(files.iter().flat_map(|f| &f.dependencies).filter_map(|d| ParsedDependency::parse(d)));
-        while let Some(dependency) = queue.pop() {
-            if !seen.insert((dependency.full_name.clone(), dependency.version.clone())) || dependency.full_name == LOADER {
-                continue;
-            }
-            let have = installed.iter().find(|m| m.full_name == dependency.full_name);
-            let chosen = targets.iter().position(|(id, _)| *id == dependency.full_name);
-            let Some(m) = have else {
-                queue.extend(needs(&dependency.full_name, &dependency.version));
-                continue;
-            };
-            let current = chosen.map_or(m.version.as_str(), |i| targets[i].1.as_str());
-            let (Some(current), Some(needed)) = (version(current), version(&dependency.version)) else { continue };
-            if m.source.is_none() || current >= needed || !m.enabled {
-                continue;
-            }
-            if m.keep_version {
-                return Err(Failure::new("version_kept", format!("{} must be at least {} for this, but its version is kept at {}. Nothing was changed.", m.full_name, dependency.version, m.version))
-                    .next(context.command_here(&format!("keep {} --off --yes", m.full_name))));
-            }
-            match chosen {
-                // The user asked for this older version: let the planner report the conflict.
-                Some(_) if !raised.contains(&m.full_name) => continue,
-                Some(i) => targets[i].1 = dependency.version,
-                None => {
-                    raised.push(m.full_name.clone());
-                    targets.push((m.full_name.clone(), dependency.version));
-                }
-            }
-            continue 'again;
-        }
-        break;
-    }
-    Ok(raised)
+    let needed: Vec<_> = files.iter().flat_map(|f| f.dependencies.iter().cloned()).collect();
+    crate::services::dependency_resolver::raise_outdated(targets, packages, installed, &needed).map_err(|kept| {
+        Failure::new("version_kept", format!("{kept} Nothing was changed."))
+            .next(context.command_here(&format!("keep {} --off --yes", kept.full_name)))
+    })
 }
 
 /// Turn the planner's message into something that can be done.

@@ -22,6 +22,9 @@ pub enum AppError {
     /// The window recognizes this sentence and asks whether to go on without them.
     #[error("Not offered by Thunderstore or Hexium for Valheim any more: {}. Nothing was changed.", .0.join(", "))]
     MissingDependencies(Vec<String>),
+    /// The window recognizes this one too and asks whether to update them.
+    #[error("Installed mods are older than this needs: {}. Nothing was changed.", .0.join(", "))]
+    OutdatedMods(Vec<String>),
     #[error("Profile error: {0}")]
     Profile(String),
     #[error("Mod error: {0}")]

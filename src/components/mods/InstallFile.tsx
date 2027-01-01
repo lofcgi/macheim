@@ -47,6 +47,7 @@ export default function InstallFile() {
     }
   };
 
+  const needs = chosen?.mod.needs.filter((m) => !chosen.mod.updates.some((text) => text.startsWith(`${m.full_name} `))) ?? [];
   return (
     <>
       <button onClick={() => void choose()} disabled={reading} className="plank plank-stone plank-small">
@@ -91,10 +92,16 @@ export default function InstallFile() {
             <h3 className="mb-2">{plural(chosen.mod.dlls.length, "program")} inside</h3>
             <ul className="list max-h-60 overflow-y-auto">{chosen.mod.dlls.map((dll) => <li key={dll} className="px-3 py-2 break-all">{dll}</li>)}</ul>
           </section>
-          {chosen.mod.needs.length > 0 && (
+          {chosen.mod.updates.length > 0 && (
+            <section>
+              <h3 className="mb-2">Updates installed mods that are too old for it</h3>
+              <ul className="list">{chosen.mod.updates.map((name) => <li key={name} className="px-3 py-2">{name}</li>)}</ul>
+            </section>
+          )}
+          {needs.length > 0 && (
             <section>
               <h3 className="mb-2">Also downloads what it needs</h3>
-              <ul className="list">{chosen.mod.needs.map((m) => <li key={m.full_name} className="px-3 py-2">{m.full_name} {m.version}</li>)}</ul>
+              <ul className="list">{needs.map((m) => <li key={m.full_name} className="px-3 py-2">{m.full_name} {m.version}</li>)}</ul>
             </section>
           )}
           {chosen.mod.missing.length > 0 && (

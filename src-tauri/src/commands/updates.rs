@@ -137,9 +137,10 @@ pub async fn change_mod_version(
     version: String,
     source: Option<crate::models::profile::CatalogSource>,
     without_missing: Option<bool>,
+    update_outdated: Option<bool>,
     state: tauri::State<'_, Mutex<AppState>>,
 ) -> AppResult<Vec<InstalledMod>> {
-    change_versions(vec![(full_name, version)], None, source, false, without_missing, state).await
+    change_versions(vec![(full_name, version)], None, source, false, without_missing, update_outdated, state).await
 }
 
 #[tauri::command]
@@ -149,9 +150,10 @@ pub async fn update_mods(
     // Set when the user agreed to get these mods from the other catalog from now on.
     move_to: Option<crate::models::profile::CatalogSource>,
     without_missing: Option<bool>,
+    update_outdated: Option<bool>,
     state: tauri::State<'_, Mutex<AppState>>,
 ) -> AppResult<Vec<InstalledMod>> {
-    change_versions(targets, Some(profile_name), move_to, move_to.is_some(), without_missing, state).await
+    change_versions(targets, Some(profile_name), move_to, move_to.is_some(), without_missing, update_outdated, state).await
 }
 
 async fn change_versions(
@@ -160,6 +162,7 @@ async fn change_versions(
     source: Option<crate::models::profile::CatalogSource>,
     change_source: bool,
     without_missing: Option<bool>,
+    update_outdated: Option<bool>,
     state: tauri::State<'_, Mutex<AppState>>,
 ) -> AppResult<Vec<InstalledMod>> {
     let _operation = crate::lock_operation(&state)?;
@@ -201,7 +204,11 @@ async fn change_versions(
             return Err(AppError::Mod(format!("{id} is unavailable from the selected source. Refresh the catalog.")));
         }
     }
-    let plan = plan_versions(&planned, &packages, &targets, &[], source)?.checked(without_missing)?;
+    let (plan, outdated) = plan_with_updates(&planned, &packages, targets, &[], source)?;
+    if !outdated.is_empty() && update_outdated != Some(true) {
+        return Err(AppError::OutdatedMods(outdated));
+    }
+    let plan = plan.checked(without_missing)?;
     let profile = apply_plan(
         &profile,
         &root,
@@ -220,8 +227,10 @@ async fn change_versions(
 pub struct LocalModPreview {
     #[serde(flatten)]
     file: crate::services::local_mod::LocalMod,
-    /// Mods from the catalogs that it needs and that are not installed yet.
+    /// Mods from the catalogs that it needs, with the updates below.
     needs: Vec<dependency_resolver::ResolvedDependency>,
+    /// Installed mods that are too old for it, such as `Team-Mod 1.0.0 → 1.2.0`.
+    updates: Vec<String>,
     /// Mods that it needs and that no catalog offers any more.
     missing: Vec<String>,
     /// The version of the same mod that it would replace.
@@ -237,9 +246,9 @@ pub async fn preview_local_mod(
     let name = state.lock().map_err(|e| AppError::Mod(e.to_string()))?.active_profile.clone();
     let profile = profile_manager::load_profile(&name)?;
     let catalogs = thunderstore_client::fetch_all_catalogs(false).await?;
-    let plan = plan_file(&profile, &catalogs, &file)?;
+    let (plan, updates) = plan_file(&profile, &catalogs, &file)?;
     let replaces = profile.mods.iter().find(|m| m.full_name == file.full_name).map(|m| m.version.clone());
-    Ok(LocalModPreview { file, needs: plan.steps, missing: plan.gaps.missing, replaces })
+    Ok(LocalModPreview { file, needs: plan.steps, updates, missing: plan.gaps.missing, replaces })
 }
 
 #[tauri::command]
@@ -260,7 +269,7 @@ pub async fn install_local_mod(
     }
     let file = crate::services::local_mod::read(&path)?;
     let profile = profile_manager::load_profile(&name)?;
-    let plan = plan_file(&profile, &catalogs, &file)?;
+    let (plan, _) = plan_file(&profile, &catalogs, &file)?;
     let profile = apply_plan(
         &profile,
         &game_detector::get_valheim_root(&game),
@@ -278,11 +287,33 @@ fn plan_file(
     profile: &crate::models::Profile,
     catalogs: &[crate::models::ThunderstorePackage],
     file: &crate::services::local_mod::LocalMod,
-) -> AppResult<Plan> {
+) -> AppResult<(Plan, Vec<String>)> {
     let mut with_file = profile.clone();
     with_file.mods.retain(|m| m.full_name != file.full_name);
     with_file.mods.push(file.as_installed());
-    plan_versions(&with_file, catalogs, &[], std::slice::from_ref(file), Some(crate::models::profile::CatalogSource::Thunderstore))
+    plan_with_updates(&with_file, catalogs, vec![], std::slice::from_ref(file), Some(crate::models::profile::CatalogSource::Thunderstore))
+}
+
+/// Like `plan_versions`, with updates for installed mods that are too old for the new ones. It names
+/// them too, because the window shows them before anything happens.
+fn plan_with_updates(
+    profile: &crate::models::Profile,
+    catalogs: &[crate::models::ThunderstorePackage],
+    mut targets: Vec<(String, String)>,
+    files: &[crate::services::local_mod::LocalMod],
+    preferred: Option<crate::models::profile::CatalogSource>,
+) -> AppResult<(Plan, Vec<String>)> {
+    use crate::services::catalog_selection::{mend, select_catalog};
+    let packages = select_catalog(catalogs, &profile.mods, preferred);
+    let (offered, _) = mend(&packages, &profile.mods, &targets);
+    let needed: Vec<_> = files.iter().flat_map(|f| f.dependencies.iter().cloned()).collect();
+    let raised = dependency_resolver::raise_outdated(&mut targets, &offered, &profile.mods, &needed)
+        .map_err(|kept| AppError::Mod(format!("{kept} Allow updates for it in Installed Mods first. Nothing was changed.")))?;
+    let plan = plan_versions(profile, catalogs, &targets, files, preferred)?;
+    let version = |list: &[(String, String)], id: &String| list.iter().find(|(name, _)| name == id).map(|(_, v)| v.clone()).unwrap_or_default();
+    let installed: Vec<_> = profile.mods.iter().map(|m| (m.full_name.clone(), m.version.clone())).collect();
+    let outdated = raised.iter().map(|id| format!("{id} {} → {}", version(&installed, id), version(&targets, id))).collect();
+    Ok((plan, outdated))
 }
 
 pub(crate) struct Plan {
@@ -386,10 +417,12 @@ mod tests {
     use crate::services::mod_installer::stage_package;
     use std::io::Write;
     #[test]
-    fn the_window_knows_the_sentence_about_missing_mods() {
+    fn the_window_knows_the_sentences_it_asks_about() {
         // src/lib/tauri.ts looks for it, and src/lib/tauri.test.ts has the same text.
         let error = AppError::MissingDependencies(vec!["Team-Gone 1.0.0".into(), "Team-Lost 2.0.0".into()]);
         let tests = include_str!("../../../src/lib/tauri.test.ts");
+        assert!(tests.contains(&error.to_string()));
+        let error = AppError::OutdatedMods(vec!["Team-Old 1.0.0 → 2.0.0".into(), "Team-Older 0.9.0 → 1.1.0".into()]);
         assert!(tests.contains(&error.to_string()));
     }
     /// Run with HOME set to a folder where Macheim saved the lists of both catalogs.
