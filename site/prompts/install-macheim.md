@@ -1,6 +1,6 @@
 # Install Macheim on this Mac
 
-> Picks the right download, compares its checksum with GitHub's, and checks Apple's notarization before the app is opened.
+> Picks the right download for this Mac and checks that it's the real one before it is opened.
 
 ---
 Install Macheim, an open-source Valheim mod manager, on this Mac. Explain each step in a sentence before you do it.

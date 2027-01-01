@@ -4,19 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Macheim: a Valheim mod manager for the Mac</title>
-<meta name="description" content="A free, open-source app that installs Valheim mods from Thunderstore and Hexium on a Mac.">
+<meta name="description" content="A free app that finds Valheim mods, installs them on your Mac and starts the game with them.">
 <meta name="theme-color" content="#1a292c">
 <meta property="og:title" content="Macheim: a Valheim mod manager for the Mac">
-<meta property="og:description" content="A free, open-source app that installs Valheim mods from Thunderstore and Hexium on a Mac.">
+<meta property="og:description" content="A free app that finds Valheim mods, installs them on your Mac and starts the game with them.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Macheim">
-<meta property="og:url" content="https://lofcgi.github.io/macheim/">
-<meta property="og:image" content="https://lofcgi.github.io/macheim/img/share.jpg">
+<meta property="og:url" content="https://macheim.com/">
+<meta property="og:image" content="https://macheim.com/img/share.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="A goat with crates on its back stands next to a wooden notice board in a forest at night. The Macheim app is on the board.">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="https://lofcgi.github.io/macheim/">
+<link rel="canonical" href="https://macheim.com/">
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/macheim-carve.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/grenze.woff2" as="font" type="font/woff2" crossorigin>
@@ -45,16 +45,17 @@
 
   <div class="wrap hello" id="download">
     <h1>Macheim</h1>
-    <p class="lead">A mod manager for Valheim on the Mac.</p>
-    <p>Find mods, install them, press Play. Free and open source.</p>
+    <p class="lead">Play Valheim with mods on your Mac.</p>
+    <p>Macheim finds mods, installs them and starts the game with them. It's free.</p>
     <details class="choose">
       <summary class="plank">Download for Mac</summary>
       <div class="which">
         <a class="plank" data-arch="arm" href="https://github.com/lofcgi/macheim/releases/latest"><b>Apple silicon</b><span>M1 or later</span></a>
         <a class="plank" data-arch="intel" href="https://github.com/lofcgi/macheim/releases/latest"><b>Intel</b><span>Older Macs</span></a>
+        <a class="ask" href="install.html#which">Which Mac do I have?</a>
       </div>
     </details>
-    <p class="small"><span data-release>Latest release</span>, macOS 12 or later.<br>Unofficial. The app is <a href="install.html#warning">notarized by Apple</a>.</p>
+    <p class="small">Needs macOS 12 or later, and Valheim from Steam or the Mac App Store.<br><span data-release>Latest release</span>, <a href="install.html#warning">scanned by Apple</a> for malware. Unofficial.</p>
   </div>
 </header>
 
@@ -69,13 +70,13 @@
 
 <section class="hall pick" aria-labelledby="does-h">
   <div class="wrap">
-    <h2 id="does-h">What it does</h2>
+    <h2 id="does-h">What you can do</h2>
     <div class="picker">
       <ul>
-        <li><h3><button type="button" aria-expanded="true" aria-controls="p-catalogs" data-show="catalogs">Two catalogs, one list</button></h3><p id="p-catalogs">Search Thunderstore and Hexium together. Mods come with the other mods they need.</p></li>
-        <li><h3><button type="button" aria-expanded="true" aria-controls="p-version" data-show="version">Older versions</button></h3><p id="p-version">Install the version your server uses, and keep it when other mods update.</p></li>
-        <li><h3><button type="button" aria-expanded="true" aria-controls="p-profiles" data-show="profiles">Profiles</button></h3><p id="p-profiles">One set of mods for friends, another for building. Share one as a file or a code.</p></li>
-        <li><h3><button type="button" aria-expanded="true" aria-controls="p-pink" data-show="pink">Pink items</button></h3><p id="p-pink">Mods made for Windows can turn pink on a Mac. ShaderHelperForMac fixes many of them, and Macheim can install it.</p></li>
+        <li><h3><button type="button" aria-expanded="true" aria-controls="p-catalogs" data-show="catalogs">Add mods with one click</button></h3><p id="p-catalogs">Search, click Install, and Macheim also gets the other mods it needs. They come from Thunderstore and Hexium, two websites where mod makers share their work.</p></li>
+        <li><h3><button type="button" aria-expanded="true" aria-controls="p-version" data-show="version">Join a friend's server</button></h3><p id="p-version">Ask which mods and versions the server uses. Choose the same version of each mod, and keep it when others update.</p></li>
+        <li><h3><button type="button" aria-expanded="true" aria-controls="p-profiles" data-show="profiles">Share mods with a friend</button></h3><p id="p-profiles">Send your set of mods as a file or a code, and your friend gets the same ones. Keep another set for building.</p></li>
+        <li><h3><button type="button" aria-expanded="true" aria-controls="p-pink" data-show="pink">Fix pink items</button></h3><p id="p-pink">Mods made for Windows can look pink on a Mac. Macheim can install ShaderHelperForMac, a free mod that fixes many of them.</p></li>
       </ul>
       <div class="frame">
         <i class="goat idle" aria-hidden="true"></i>
@@ -85,28 +86,6 @@
         <img data-pic="pink" src="img/app-pink.webp" loading="lazy" width="1440" height="936" alt="The Mac Compatibility page with a button that installs ShaderHelperForMac." hidden>
       </div>
     </div>
-  </div>
-</section>
-
-<section class="camp" id="agent" aria-labelledby="agent-h">
-  <div class="scenery" aria-hidden="true">
-    <img class="art" src="img/camp-dark.webp" loading="lazy" alt="" width="640" height="320"><img class="art lit" src="img/camp-lit.webp" loading="lazy" alt="" width="640" height="320">
-    <i class="fire"></i><i class="goat sleep"></i>
-  </div>
-  <div class="wrap">
-    <h2 id="agent-h">Let your agent do it</h2>
-    <p class="intro">Give your AI agent a prompt. Each one tells it to ask before it changes anything.</p>
-    <div class="prompts" data-prompts>
-      <div class="prompt">
-        <h3 id="prompt-title"><a href="https://github.com/lofcgi/macheim/tree/main/site/prompts">Prompts on GitHub</a></h3>
-        <p id="prompt-start"></p>
-        <pre id="prompt-text" hidden></pre>
-        <p class="row" hidden><button type="button" class="plank" data-copy="prompt-text">Copy prompt</button> <a data-all href="https://github.com/lofcgi/macheim/tree/main/site/prompts">Read all of it</a></p>
-      </div>
-      <ul class="prompt-list" aria-label="Prompts"></ul>
-    </div>
-    <p class="small">Have a better one? <a href="https://github.com/lofcgi/macheim/blob/main/site/prompts/README.md">Add it on GitHub</a>.</p>
-    <p class="small" id="cli">Macheim also has a <a href="https://github.com/lofcgi/macheim#command-line-and-ai-agents">command line tool</a>. <b>Add to Claude Code</b> or <b>Add to Codex</b> in its Settings teaches it to your agent.</p>
   </div>
 </section>
 
@@ -120,23 +99,52 @@
     <ol class="steps">
       <li><h3>Drag</h3><p>Open the download and drag Macheim to Applications.</p></li>
       <li><h3>Open it</h3><p>macOS asks once if you want to open an app from the internet. Click <b>Open</b>.</p></li>
-      <li><h3>Play</h3><p>Click <b>Install BepInEx</b>, pick your mods, then <b>Play Modded</b>.</p></li>
+      <li><h3>Play</h3><p>Click <b>Install BepInEx</b>, the free program that runs the mods. Pick your mods, then click <b>Play Modded</b>.</p></li>
     </ol>
-    <p><a href="install.html#warning">macOS won't open it?</a></p>
+    <p><a href="install.html#worlds">Copy your worlds</a> before you add mods. A mod can change them for good.</p>
   </div>
 </section>
 
-<section class="slab" id="limits" aria-labelledby="limits-h">
+<section class="slab" id="questions" aria-labelledby="questions-h">
   <div class="wrap">
-    <h2 id="limits-h">What it can't do</h2>
+    <h2 id="questions-h">Good to know</h2>
+    <div class="asks">
+      <div><h3>Do I need Terminal?</h3><p>No. You do everything with buttons.</p></div>
+      <div><h3>The game won't start with mods</h3><p>Usually one mod is too old. Open Installed Mods and click Check updates.</p></div>
+      <div><h3>Can I still play without mods?</h3><p>Yes. Click Play Vanilla.</p></div>
+      <div><h3>macOS won't open Macheim</h3><p>Then the copy is old or broken. <a href="install.html#damaged">Download it again</a>.</p></div>
+    </div>
+    <h2>What it can't do</h2>
     <ul class="limits">
-      <li>Fix every pink mod. Some stay pink.</li>
-      <li>Promise the App Store game works. We couldn't test it.</li>
-      <li>Match your mods to a server by itself.</li>
+      <li>Fix every pink item. Some stay pink.</li>
+      <li>Find out which mods a server uses.</li>
+      <li>Promise that the App Store game works. We couldn't test it.</li>
     </ul>
-    <p><a href="faq.html#limits">All limits</a></p>
+    <p><a href="faq.html">More questions and limits</a></p>
   </div>
   <i class="goat pink" aria-hidden="true"></i>
+</section>
+
+<section class="camp" id="agent" aria-labelledby="agent-h">
+  <div class="scenery" aria-hidden="true">
+    <img class="art" src="img/camp-dark.webp" loading="lazy" alt="" width="640" height="320"><img class="art lit" src="img/camp-lit.webp" loading="lazy" alt="" width="640" height="320">
+    <i class="fire"></i><i class="goat sleep"></i>
+  </div>
+  <div class="wrap">
+    <h2 id="agent-h">Let an AI assistant do it</h2>
+    <p class="intro">If you use Claude Code or Codex, give it one of these texts. Each one tells it to ask before it changes anything.</p>
+    <div class="prompts" data-prompts>
+      <div class="prompt">
+        <h3 id="prompt-title"><a href="https://github.com/lofcgi/macheim/tree/main/site/prompts">Prompts on GitHub</a></h3>
+        <p id="prompt-start"></p>
+        <pre id="prompt-text" hidden></pre>
+        <p class="row" hidden><button type="button" class="plank" data-copy="prompt-text">Copy prompt</button> <a data-all href="https://github.com/lofcgi/macheim/tree/main/site/prompts">Read all of it</a></p>
+      </div>
+      <ul class="prompt-list" aria-label="Prompts"></ul>
+    </div>
+    <p class="small">Have a better one? <a href="https://github.com/lofcgi/macheim/blob/main/site/prompts/README.md">Add it on GitHub</a>.</p>
+    <p class="small" id="cli"><b>Add to Claude Code</b> or <b>Add to Codex</b> in Macheim's Settings teaches your assistant to use it. It works through a <a href="https://github.com/lofcgi/macheim/blob/main/docs/command-line.md">command line tool</a>.</p>
+  </div>
 </section>
 </main>
 
@@ -149,12 +157,13 @@
       <div class="which">
         <a class="plank" data-arch="arm" href="https://github.com/lofcgi/macheim/releases/latest"><b>Apple silicon</b><span>M1 or later</span></a>
         <a class="plank" data-arch="intel" href="https://github.com/lofcgi/macheim/releases/latest"><b>Intel</b><span>Older Macs</span></a>
+        <a class="ask" href="install.html#which">Which Mac do I have?</a>
       </div>
     </details>
   </div>
   <div class="legal wrap">
     <p>Macheim is an unofficial, MIT-licensed tool. It is not affiliated with Iron Gate or Coffee Stain.</p>
-    <p><a href="https://github.com/lofcgi/macheim">Source</a> <a href="https://github.com/lofcgi/macheim/issues">Issues</a> <a href="install.html">Install help</a> <a href="faq.html">Questions</a> <a href="llms.txt">llms.txt</a></p>
+    <p><a href="https://github.com/lofcgi/macheim">Source</a> <a href="https://github.com/lofcgi/macheim/issues">Issues</a> <a href="install.html">Install help</a> <a href="faq.html">Questions</a> <a href="llms.txt">For AI assistants</a></p>
   </div>
 </footer>
 <p class="said" role="status" aria-live="polite"></p>

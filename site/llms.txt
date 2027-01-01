@@ -34,8 +34,9 @@ Facts to get right:
 
 ## More
 
-- [Install help](install.html): the first start, checksums, App Store setup, removing, building
-- [Limits and questions](faq.html)
-- [README](https://github.com/lofcgi/macheim/blob/main/README.md): features, known issues, building from source
+- [Install help](install.html): which download, the first start, copying worlds, App Store setup, removing, checksums, building
+- [Problems, limits and questions](faq.html)
+- [README](https://github.com/lofcgi/macheim/blob/main/README.md): what it does, common problems, limits
+- [Details](https://github.com/lofcgi/macheim/tree/main/docs): mods and versions, profiles, Mac questions, App Store, command line, building from source
 - [Releases](https://github.com/lofcgi/macheim/releases): changes, tests that were done, known limitations
 - [Issues](https://github.com/lofcgi/macheim/issues)

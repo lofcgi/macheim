@@ -23,8 +23,14 @@ src-tauri/target
 *.pem
 *.key
 
-# Docs (draft posts, internal notes)
-docs/
+# Docs: drafts and internal notes stay out, only the help that the README links to is public
+docs/*
+!docs/app-store.md
+!docs/command-line.md
+!docs/development.md
+!docs/mac.md
+!docs/mods.md
+!docs/profiles.md
 
 # Editor directories and files
 .vscode/*
