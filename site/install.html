@@ -14,7 +14,7 @@
 <meta property="og:image" content="https://lofcgi.github.io/macheim/img/share.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A goat with crates on its back stands next to a wooden notice board in a forest at night. The Macheim app is on the board.">
+<meta property="og:image:alt" content="A wooden notice board in a foggy forest at night, lit by two torches, with the Macheim app on it.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://lofcgi.github.io/macheim/install.html">
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
@@ -44,19 +44,18 @@
       <h2>Download</h2>
       <p>Open the Apple menu and choose About This Mac. If it says <b>Chip</b>, take Apple silicon. If it says <b>Processor</b>, take Intel. Macheim needs macOS 12 or later.</p>
       <p class="get" data-get>
-        <a class="plank" href="https://github.com/lofcgi/macheim/releases/download/beta-1.6.0-1/Macheim_1.6.0-beta.1_aarch64.dmg"><b>Apple silicon</b><span data-file="arm">M1 or later</span></a>
-        <a class="plank" href="https://github.com/lofcgi/macheim/releases/download/beta-1.6.0-1/Macheim_1.6.0-beta.1_x64.dmg"><b>Intel</b><span data-file="intel">Older Macs</span></a>
+        <a class="plank" data-arch="arm" href="https://github.com/lofcgi/macheim/releases/latest"><b>Apple silicon</b><span data-file="arm">M1 or later</span></a>
+        <a class="plank" data-arch="intel" href="https://github.com/lofcgi/macheim/releases/latest"><b>Intel</b><span data-file="intel">Older Macs</span></a>
       </p>
-      <p>This is <b>1.6.0-beta.1</b>, a test version of 1.6.0. If something goes wrong, <a href="https://github.com/lofcgi/macheim/issues/new">tell us</a>.</p>
-      <p class="small">Latest finished release: <span data-release><a href="https://github.com/lofcgi/macheim/releases/latest">on GitHub</a></span>. It looks different and can't do everything that this site shows.</p>
+      <p class="small"><span data-release>Latest release</span></p>
       <p>Open the DMG and drag Macheim onto the Applications folder.</p>
     </section>
 
     <section id="warning">
       <h2>The macOS warning</h2>
-      <p>Macheim is <b>not notarized</b>. Apple does that only for paid developer accounts, and this version was made without one. So macOS blocks the first launch, in one of two ways.</p>
+      <p>Macheim is <b>not notarized</b>. Apple does that only for paid developer accounts, and this project doesn't have one. So macOS blocks the first launch, in one of two ways.</p>
       <h3>It can't check the app</h3>
-      <p>Open Macheim once and close the message. Then open System Settings, then Privacy &amp; Security. Scroll down to Macheim and click <b>Open Anyway</b>.</p>
+      <p>Open System Settings, then Privacy &amp; Security. Scroll down to Macheim and click <b>Open Anyway</b>.</p>
       <h3 id="damaged">It says the app is damaged</h3>
       <p>It isn't. macOS says this about some apps that aren't notarized. Run this in Terminal:</p>
       <div class="cmd"><code id="xattr">xattr -cr /Applications/Macheim.app</code><button type="button" data-copy="xattr">Copy</button></div>
@@ -68,7 +67,7 @@
         <dt>Apple silicon</dt><dd><code data-sum="arm"></code></dd>
         <dt>Intel</dt><dd><code data-sum="intel"></code></dd>
       </dl>
-      <p>You can compare it with the <a href="https://github.com/lofcgi/macheim/releases/tag/beta-1.6.0-1">page of the beta</a>.</p>
+      <p>You can compare it with the <a href="https://github.com/lofcgi/macheim/releases/latest">release page</a>.</p>
     </section>
 
     <section>

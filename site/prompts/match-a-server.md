@@ -11,7 +11,7 @@ My mods are in ~/Library/Application Support/com.macheim/profiles/<profile>/prof
 
 Compare by full name and exact version, and include the dependencies of each mod. Then give me four lists:
 1. Missing: name, version, and whether Thunderstore or Hexium has it.
-2. Wrong version: mine, the server's, and which one to choose. I click the version number in Installed Mods for that, or Change version in Macheim 1.4.4.
+2. Wrong version: mine, the server's, and which one to choose. I click the version number in Installed Mods for that.
 3. Mods I have and the server does not list. Say which may stop me from joining, and which only change my own screen.
 4. Not in either catalog. I would have to get these from the server owner.
 

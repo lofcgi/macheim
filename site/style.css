@@ -95,8 +95,6 @@ main > section { padding: clamp(64px, 7vw, 100px) 0; }
 
 .hello { padding-top: calc(var(--px) * 24); position: relative; z-index: 1; }
 .hello > * { max-width: min(500px, calc(var(--px) * 168)); }
-.hello .beta { margin-bottom: .4em; }
-.hello .small { max-width: min(356px, 27vw); margin-bottom: .45em; } /* the goat stands next to it */
 .gate::before { content: ""; position: absolute; z-index: -1; left: 0; top: 0; bottom: 0; width: calc(50vw - var(--px) * 22); background: linear-gradient(90deg, #101a1cd9 50%, #101a1c80 80%, #101a1c00); }
 h1 { font-size: min(178px, calc(var(--px) * 59)); margin: 0 0 .1em -.05em; white-space: nowrap; }
 .lead { font-size: 34px; line-height: 1.12; font-weight: 650; text-wrap: balance; }
@@ -214,7 +212,7 @@ section.slab::before { content: ""; position: absolute; left: 0; right: 0; botto
 .sums dd { margin: 0; overflow-wrap: anywhere; }
 
 /* ---------- narrower: words above, scene below. --cols is how many big pixels fit across. ---------- */
-@media (max-width: 1239px) {
+@media (max-width: 1179px) {
   :root { --cols: 450; --px: calc(100vw / var(--cols)); }
   .scene, .scenery { translate: none; left: calc(var(--px) * (var(--cols) / 2 - var(--at, 414.3))); }
   .gate { height: auto; padding-bottom: calc(var(--px) * 300); }
@@ -223,7 +221,7 @@ section.slab::before { content: ""; position: absolute; left: 0; right: 0; botto
   .screen { left: calc(var(--px) * (var(--cols) / 2 - 414.3 + 640 * .4910 + 1.5)); top: auto; bottom: calc(var(--px) * (320 * (1 - .7716) + 1)); }
   .gate > .goat { left: calc(var(--px) * (var(--cols) / 2 - 414.3 + 222)); top: auto; bottom: calc(var(--px) * 40); }
   .hello { padding-top: 44px; }
-  .hello > *, .hello .small { max-width: 560px; }
+  .hello > * { max-width: 560px; }
   h1 { font-size: 170px; }
   .picker { grid-template-columns: minmax(0, 1fr); gap: 40px; }
   .picker .frame { order: -1; margin: calc(var(--px) * 44) 9px 0; }

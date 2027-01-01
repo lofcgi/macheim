@@ -1,5 +1,5 @@
 // Everything on the site can be read without this file. It moves the goat, plays the recording,
-// opens and closes the feature list, fills in the prompts and shows versions, sizes and checksums.
+// opens and closes the feature list, fills in the prompts and points the buttons at the newest files.
 const REPO = 'lofcgi/macheim';
 const $ = (sel, root = document) => root.querySelector(sel), $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const said = $('.said'), still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -25,7 +25,7 @@ addEventListener('click', e => $$('.choose[open]').forEach(d => { if (!d.contain
 addEventListener('keydown', e => { if (e.key === 'Escape') $$('.choose[open]').forEach(d => { d.open = false; $('summary', d).focus(); }); });
 
 // ---------- on a phone, offer the page's address instead of a Mac app ----------
-if (matchMedia('(hover: none) and (pointer: coarse)').matches) for (const menu of $$('.choose, [data-send]')) {
+if (matchMedia('(hover: none) and (pointer: coarse)').matches) for (const menu of $$('.choose')) {
   const button = Object.assign(document.createElement('button'), { type: 'button', className: 'plank send', textContent: 'Send link to my Mac' });
   button.addEventListener('click', async () => {
     const url = location.origin + location.pathname;
@@ -37,18 +37,17 @@ if (matchMedia('(hover: none) and (pointer: coarse)').matches) for (const menu o
   menu.replaceWith(button);
 }
 
-// ---------- the beta, and the latest finished release ----------
-const BETA = 'beta-1.6.0-1'; // its tag. The links to its files are in the HTML.
+// ---------- latest release ----------
 const newer = (a, b) => { // is version a at least b?
   const [x, y] = [a, b].map(v => v.replace(/^v/, '').split(/[.-]/).map(n => parseInt(n, 10) || 0));
   for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
   return true;
 };
 
-async function getRelease(which) {
-  const key = `macheim-${which}`;
+async function latestRelease() {
+  const key = 'macheim-release';
   try { const old = JSON.parse(sessionStorage.getItem(key)); if (old && Date.now() - old.at < 6e5) return old.release; } catch {}
-  const reply = await fetch(`https://api.github.com/repos/${REPO}/releases/${which}`, { headers: { Accept: 'application/vnd.github+json' } });
+  const reply = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
   if (!reply.ok) throw new Error(`GitHub answered ${reply.status}`);
   const { tag_name, published_at, html_url, assets } = await reply.json();
   const pick = end => { const a = assets.find(a => a.name.endsWith(end) && a.browser_download_url.startsWith(`https://github.com/${REPO}/`)); return a && { url: a.browser_download_url, size: a.size, sum: a.digest?.replace('sha256:', '') }; };
@@ -57,19 +56,17 @@ async function getRelease(which) {
   return release;
 }
 
-const release = getRelease('latest').catch(() => null); // no answer: the link keeps pointing to releases/latest
+const release = latestRelease().catch(() => null); // no answer: the links keep pointing to releases/latest
 
-if ($('[data-get]')) getRelease(`tags/${BETA}`).then(r => {
+release.then(r => {
+  if (!r) return;
   for (const arch of ['arm', 'intel']) {
     if (!r[arch]) continue;
+    $$(`[data-arch="${arch}"]`).forEach(a => { a.href = r[arch].url; });
     $$(`[data-file="${arch}"]`).forEach(s => { s.textContent = `${s.textContent}, ${(r[arch].size / 1e6).toFixed(1)} MB`; });
     if (r[arch].sum) $$(`[data-sum="${arch}"]`).forEach(s => { s.textContent = r[arch].sum; });
   }
   if (r.arm?.sum && r.intel?.sum) $$('[data-sums]').forEach(e => { e.hidden = false; });
-}).catch(() => {}); // the links work without it
-
-release.then(r => {
-  if (!r) return;
   $$('[data-release]').forEach(e => { const a = document.createElement('a'); a.href = r.page; a.textContent = `Version ${r.tag.replace(/^v/, '')}`; e.replaceChildren(a); });
   // text about a version that isn't out yet stays hidden until GitHub has it
   $$('[data-since]').forEach(e => { e.hidden = !newer(r.tag, e.dataset.since); });
