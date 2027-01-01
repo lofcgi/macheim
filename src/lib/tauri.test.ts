@@ -1,6 +1,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { confirm } from "@tauri-apps/plugin-dialog";
+import { CANCELLED } from "./cancelled";
 import { installMod, installModpack, syncMods } from "./tauri";
 import { useAppStore } from "../store/appStore";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn().mockResolvedValue({}) }));
@@ -49,6 +50,7 @@ test("an error stays until it is closed, and only once", () => {
   addToast({ type: "error", message: "Failed" });
   addToast({ type: "error", message: "Failed" });
   addToast({ type: "success", message: "Installed" });
+  addToast({ type: "error", message: `Failed to install Pack: ${CANCELLED}` });
   vi.advanceTimersByTime(60_000);
   expect(useAppStore.getState().toasts.map((t) => t.message)).toEqual(["Failed"]);
   vi.useRealTimers();
@@ -56,7 +58,7 @@ test("an error stays until it is closed, and only once", () => {
 test("declining, or any other error, installs nothing", async () => {
   vi.mocked(invoke).mockRejectedValueOnce(gone);
   vi.mocked(confirm).mockResolvedValueOnce(false);
-  await expect(installMod("Team-Pack", "1.0.0")).rejects.toBe(gone);
+  await expect(installMod("Team-Pack", "1.0.0")).rejects.toBe(CANCELLED);
   vi.mocked(invoke).mockRejectedValueOnce("Download failed");
   await expect(installMod("Team-Pack", "1.0.0")).rejects.toBe("Download failed");
   expect(invoke).toHaveBeenCalledTimes(2);

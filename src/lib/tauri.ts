@@ -1,3 +1,4 @@
+import { CANCELLED } from "./cancelled";
 import { invoke } from "@tauri-apps/api/core";
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { useAppStore } from "../store/appStore";
@@ -97,7 +98,8 @@ async function invokeAsking(command: string, args: Record<string, unknown>): Pro
     } catch (error) {
       const question = questions.find((q) => !(q.flag in args) && q.error.test(String(error)));
       const mods = question?.error.exec(String(error))?.[1];
-      if (!question || !mods || !await confirm(question.ask(lines(mods)), question.options)) throw error;
+      if (!question || !mods) throw error;
+      if (!await confirm(question.ask(lines(mods)), question.options)) throw CANCELLED;
       args = { ...args, [question.flag]: true };
     }
   }
