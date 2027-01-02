@@ -1,5 +1,10 @@
 # Macheim
 
+[![Downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fmacheim.com%2Fdownloads.json)](https://github.com/lofcgi/macheim/releases)
+[![Latest release](https://img.shields.io/github/v/release/lofcgi/macheim)](https://github.com/lofcgi/macheim/releases/latest)
+[![Stars](https://img.shields.io/github/stars/lofcgi/macheim?style=flat)](https://github.com/lofcgi/macheim/stargazers)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
+
 **Play Valheim with mods on your Mac.** Macheim is a free app that finds mods, installs them and starts the game with them. You don't need Terminal.
 
 ### [Website and download](https://macheim.com/)
