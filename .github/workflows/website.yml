@@ -7,6 +7,9 @@ on:
     paths:
       - 'site/**'
       - '.github/workflows/website.yml'
+  # Once a day, so that the number of downloads in the README stays current.
+  schedule:
+    - cron: '17 3 * * *'
   workflow_dispatch:
 
 permissions: {}
@@ -26,6 +29,17 @@ jobs:
           persist-credentials: false
           sparse-checkout: site
       - run: rm -r site/README.md site/art
+      # downloads.json is what shields.io reads for the badge in the README. It counts the .dmg files only.
+      # GitHub's own total also has latest.json in it, which every Macheim asks for when it looks for an update.
+      - name: Count downloads
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[].assets[] | select(.name | endswith(".dmg")) | .download_count' |
+            python3 -c 'import json, sys; n = sum(map(int, sys.stdin)); assert n; print(json.dumps({"schemaVersion": 1, "label": "downloads", "message": f"{n:,}", "color": "blue"}))' > site/downloads.json
+          cat site/downloads.json
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
