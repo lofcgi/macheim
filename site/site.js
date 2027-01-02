@@ -73,6 +73,15 @@ release.then(r => {
   $$('[data-until]').forEach(e => { e.hidden = newer(r.tag, e.dataset.until); });
 });
 
+// ---------- downloads ----------
+// the same number as in the README, for all versions together. No file or no number: nothing is shown
+const downloads = $('[data-downloads]');
+if (downloads) fetch('downloads.json').then(reply => reply.json()).then(({ message }) => {
+  if (!/^\d[\d,]*$/.test(message)) return;
+  downloads.textContent = `Downloaded ${message} times. `;
+  downloads.hidden = false;
+}).catch(() => {});
+
 // ---------- the recording, and the goat that carries what it installs ----------
 const video = $('.show video');
 if (video) {
